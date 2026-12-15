@@ -1,5 +1,21 @@
 import Foundation
 
+/// Spaces out E-utilities calls across every PubMed source and the Research view. NCBI allows 3 requests/second
+/// without an API key and 10 with one; going over returns HTTP 429.
+actor NCBIRateLimiter {
+    static let shared = NCBIRateLimiter()
+    private var nextSlot = Date.distantPast
+
+    func waitTurn(hasKey: Bool) async {
+        let spacing: TimeInterval = hasKey ? 0.12 : 0.4
+        let now = Date()
+        let slot = max(now, nextSlot)
+        nextSlot = slot.addingTimeInterval(spacing)
+        let delay = slot.timeIntervalSince(now)
+        if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+    }
+}
+
 /// NCBI E-utilities client (esearch + efetch). Without an API key NCBI allows ~3 requests/second.
 public struct PubMedClient: Sendable {
     public let http: HTTPClient
@@ -57,6 +73,21 @@ public struct PubMedClient: Sendable {
         let esearchresult: Result?
     }
 
+    /// GET with NCBI's rate limit respected, retrying a 429 twice with backoff.
+    func eutilsGet(_ url: URL) async throws -> Data {
+        var attempt = 0
+        while true {
+            await NCBIRateLimiter.shared.waitTurn(hasKey: apiKey != nil)
+            do {
+                return try await http.get(url.absoluteString).0
+            } catch FetchError.http(429, let host) {
+                attempt += 1
+                if attempt > 2 { throw FetchError.http(429, host) }
+                try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_500_000_000)
+            }
+        }
+    }
+
     public func search(term: String, maxResults: Int = 50, relDays: Int? = nil, sortByDate: Bool = true) async throws -> [String] {
         var comps = URLComponents(string: Self.base + "esearch.fcgi")!
         var q = [URLQueryItem(name: "db", value: "pubmed"), URLQueryItem(name: "term", value: term),
@@ -66,7 +97,7 @@ public struct PubMedClient: Sendable {
         if let d = relDays { q += [URLQueryItem(name: "reldate", value: "\(d)"), URLQueryItem(name: "datetype", value: "edat")] }
         if let k = apiKey { q.append(URLQueryItem(name: "api_key", value: k)) }
         comps.queryItems = q
-        let (data, _) = try await http.get(comps.url!.absoluteString)
+        let data = try await eutilsGet(comps.url!)
         guard let r = try? JSONDecoder().decode(ESearch.self, from: data) else { throw FetchError.parse("PubMed esearch") }
         return r.esearchresult?.idlist ?? []
     }
@@ -80,9 +111,8 @@ public struct PubMedClient: Sendable {
                      URLQueryItem(name: "retmode", value: "xml"), URLQueryItem(name: "tool", value: "PodiatryPulse")]
             if let k = apiKey { q.append(URLQueryItem(name: "api_key", value: k)) }
             comps.queryItems = q
-            let (data, _) = try await http.get(comps.url!.absoluteString)
+            let data = try await eutilsGet(comps.url!)
             all += PubMedXMLParser.parse(data)
-            if apiKey == nil && chunk.count == 100 { try? await Task.sleep(nanoseconds: 400_000_000) }
         }
         // Preserve search order.
         let byID = Dictionary(all.map { ($0.pmid, $0) }, uniquingKeysWith: { a, _ in a })

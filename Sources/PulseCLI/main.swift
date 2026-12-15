@@ -29,27 +29,35 @@ func pad(_ s: String, _ n: Int) -> String { s.count >= n ? String(s.prefix(n)) :
 
 switch command {
 case "verify":
-    print("Verifying \(DefaultSources.all.count) sources and \(DefaultSources.pages.count) monitored pages…\n")
-    var ok = 0, failed = 0, skipped = 0
+    print("Verifying \(DefaultSources.all.count) sources and \(DefaultSources.pages.count) monitored pages…")
+    print("Every source and page is fetched live, including ones that ship disabled. OK = operational,")
+    print("RESTR = the site refuses anonymous access (403/robots/login), FAIL = broken or erroring.\n")
+    var ok = 0, restricted = 0, failed = 0, skipped = 0
+    func label(_ status: SourceStatus, _ success: Bool) -> String {
+        if success { return "OK   " }
+        return status == .restricted ? "RESTR" : "FAIL "
+    }
     for s in store.sources() where s.kind != .webpage {
         if s.kind == .email || (s.kind == .legiscan && secrets.secret("legiscan.apiKey") == nil) {
-            print("SKIP  \(pad(s.name, 46)) needs credentials")
+            print("SKIP   \(pad(s.name, 46)) needs credentials")
             skipped += 1
             continue
         }
         let r = await engine.test(source: s)
-        if r.ok { ok += 1 } else { failed += 1 }
-        print("\(r.ok ? "OK  " : "FAIL")  \(pad(s.name, 46)) \(r.message)")
-        if let first = r.sample.first { print("      e.g. \(first.title.prefix(90)) | published: \(first.publishedAt.map { Formatters.ymd.string(from: $0) } ?? "n/a")") }
+        let status = store.source(id: s.id)?.status ?? .failing
+        if r.ok { ok += 1 } else if status == .restricted { restricted += 1 } else { failed += 1 }
+        print("\(label(status, r.ok))  \(pad(s.name, 46)) \(r.message)\(s.enabled ? "" : "  [ships disabled]")")
+        if let first = r.sample.first { print("       e.g. \(first.title.prefix(90)) | published: \(first.publishedAt.map { Formatters.ymd.string(from: $0) } ?? "n/a")") }
     }
     let monitor = PageMonitor(store: store, http: http)
     for p in store.monitoredPages() {
         let r = await monitor.check(p)
-        if r.error == nil { ok += 1 } else { failed += 1 }
+        let status = store.monitoredPages().first { $0.id == p.id }?.status ?? .failing
+        if r.error == nil { ok += 1 } else if status == .restricted { restricted += 1 } else { failed += 1 }
         let lines = store.latestSnapshot(pageID: p.id)?.text.components(separatedBy: "\n").count ?? 0
-        print("\(r.error == nil ? "OK  " : "FAIL")  \(pad("Page: " + p.name, 46)) \(r.error ?? "baseline captured (\(lines) lines)")")
+        print("\(label(status, r.error == nil))  \(pad("Page: " + p.name, 46)) \(r.error ?? "baseline captured (\(lines) lines)")")
     }
-    print("\n\(ok) OK, \(failed) failed, \(skipped) skipped (need credentials)")
+    print("\n\(ok) operational, \(restricted) restricted, \(failed) failing, \(skipped) skipped (need credentials)")
 case "refresh":
     let report = await engine.refresh(force: true)
     let monitor = PageMonitor(store: store, http: http)

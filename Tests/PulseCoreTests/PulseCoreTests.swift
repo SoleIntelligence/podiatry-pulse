@@ -95,6 +95,28 @@ struct ParsingTests {
         #expect(!lines.contains { $0.contains("cookies") || $0.contains("Home") || $0.contains("var x") })
     }
 
+    @Test func boilerplateMatchesWholeTokensOnly() {
+        let html = """
+        <div class="layout-2col-sidebar-left"><aside class="page-sidebar">Menu links</aside>
+        <div class="card-header"><button class="accordion-toggle">ACFAS Supports Scope Bill</button></div>
+        <div class="site-footer">Copyright</div></div>
+        """
+        let lines = HTMLText.lines(from: html)
+        #expect(lines.contains("ACFAS Supports Scope Bill"))
+        #expect(!lines.contains { $0.contains("Menu links") || $0.contains("Copyright") })
+    }
+
+    @Test func loginRedirectIsDetected() {
+        let page = URL(string: "https://www.apma.org/advocacy/federal/")
+        let login = URL(string: "https://www.apma.org/advocacy/federal/?display=login&returnURL=x")
+        #expect(HTTPClient.redirectedToLogin(from: page, to: login))
+        #expect(HTTPClient.redirectedToLogin(from: URL(string: "https://old.reddit.com/r/podiatry/.rss"),
+                                             to: URL(string: "https://old.reddit.com/login/?dest=x")))
+        #expect(!HTTPClient.redirectedToLogin(from: URL(string: "https://www.acfas.org/news"),
+                                              to: URL(string: "https://www.acfas.org/professional-resources/latest-news")))
+        #expect(FetchError.loginRequired("x").isRestriction)
+    }
+
     @Test func robotsRules() {
         let r = RobotsRules.parse("User-agent: *\nDisallow: /private\nAllow: /private/ok\n", agent: "PodiatryPulse")
         #expect(r.allows("/news"))

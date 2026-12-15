@@ -3,16 +3,34 @@ import Foundation
 /// Tolerant HTML → text conversion without WebKit, suitable for background threads.
 public enum HTMLText {
     /// Tags whose entire contents are dropped.
-    static let dropContentTags: Set<String> = ["script", "style", "noscript", "template", "svg", "iframe", "canvas", "head", "select", "button"]
+    static let dropContentTags: Set<String> = ["script", "style", "noscript", "template", "svg", "iframe", "canvas", "head", "select"]
     /// Structural boilerplate dropped when `stripBoilerplate` is on.
     static let boilerplateTags: Set<String> = ["nav", "header", "footer", "aside", "form"]
     static let blockTags: Set<String> = ["p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "table",
                                          "section", "article", "blockquote", "pre", "hr", "dd", "dt", "dl", "main", "td", "th",
                                          "figure", "figcaption", "address"]
     static let voidTags: Set<String> = ["br", "hr", "img", "input", "meta", "link", "area", "base", "col", "embed", "source", "track", "wbr"]
-    /// class/id fragments that usually mark chrome rather than content.
-    static let boilerplateAttr = try! NSRegularExpression(
-        pattern: #"(?i)\b(nav|navbar|menu|breadcrumb|cookie|consent|banner|advert|ad-|ads|sponsor|social|share|footer|header|sidebar|newsletter-signup|skip-link|carousel|slider|modal|popup)\b"#)
+    /// class/id/role words that usually mark chrome rather than content.
+    static let boilerplateWords: Set<String> = ["nav", "navbar", "menu", "breadcrumb", "breadcrumbs", "cookie", "cookies", "consent",
+                                                "banner", "advert", "ad", "ads", "sponsor", "social", "share", "footer", "header",
+                                                "sidebar", "newsletter-signup", "skip-link", "carousel", "slider", "modal", "popup"]
+    /// Component prefixes whose "header"/"footer" parts hold real content (an accordion or card title).
+    static let contentComponentPrefixes = ["card-", "accordion-", "panel-", "entry-", "article-", "post-", "news-", "item-", "media-"]
+
+    /// True when a class/id/role value marks page chrome. Matches whole tokens, or a keyword at the start or end of a
+    /// hyphenated token ("site-footer", "nav-main"), so a layout wrapper such as "layout-2col-sidebar-left" is kept.
+    static func isBoilerplate(_ attrs: String) -> Bool {
+        for raw in attrs.lowercased().split(whereSeparator: { $0.isWhitespace }) {
+            let token = String(raw)
+            if boilerplateWords.contains(token) { return true }
+            if contentComponentPrefixes.contains(where: { token.hasPrefix($0) }) { continue }
+            for word in boilerplateWords where token.hasPrefix(word + "-") || token.hasPrefix(word + "_")
+                || token.hasSuffix("-" + word) || token.hasSuffix("_" + word) {
+                return true
+            }
+        }
+        return false
+    }
 
     public struct Link: Hashable, Sendable {
         public var href: String
@@ -101,7 +119,7 @@ public enum HTMLText {
             if stripBoilerplate && !shouldSkip {
                 if boilerplateTags.contains(name) { shouldSkip = true }
                 else if let attrs = attributeValue(String(body), names: ["class", "id", "role"]),
-                        boilerplateAttr.firstMatch(in: attrs, range: NSRange(attrs.startIndex..., in: attrs)) != nil,
+                        isBoilerplate(attrs),
                         ["div", "section", "ul", "span", "aside", "p"].contains(name) {
                     shouldSkip = true
                 }

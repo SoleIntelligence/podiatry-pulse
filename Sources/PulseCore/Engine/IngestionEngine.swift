@@ -104,7 +104,8 @@ public final class IngestionEngine: @unchecked Sendable {
             return (true, "OK — \(items.count) item(s) parsed.", Array(items.prefix(5)))
         } catch {
             let fe = error as? FetchError
-            store.recordSourceFailure(source.id, error: "\(error)", restricted: fe?.isRestriction ?? false)
+            // A source already known to block anonymous readers stays restricted until a fetch succeeds.
+            store.recordSourceFailure(source.id, error: "\(error)", restricted: (fe?.isRestriction ?? false) || source.status == .restricted)
             return (false, "\(error)", [])
         }
     }
@@ -120,7 +121,8 @@ public final class IngestionEngine: @unchecked Sendable {
             return SourceRunResult(sourceID: source.id, fetched: items.count, inserted: inserted, error: nil)
         } catch {
             let fe = error as? FetchError
-            store.recordSourceFailure(source.id, error: "\(error)", restricted: fe?.isRestriction ?? false)
+            // A source already known to block anonymous readers stays restricted until a fetch succeeds.
+            store.recordSourceFailure(source.id, error: "\(error)", restricted: (fe?.isRestriction ?? false) || source.status == .restricted)
             Log.warn("\(source.name): \(error)", source: source.id)
             return SourceRunResult(sourceID: source.id, fetched: 0, inserted: 0, error: "\(error)")
         }

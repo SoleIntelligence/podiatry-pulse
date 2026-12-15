@@ -172,6 +172,9 @@ public struct CongressAdapter: SourceAdapter {
         "HCONRES": "house-concurrent-resolution", "SCONRES": "senate-concurrent-resolution",
     ]
 
+    static let defaultKeywords = "podiatr,foot and ankle,diabetic foot,physician fee schedule,medicare physician,physician payment,"
+        + "scope of practice,coverage determination,skin substitute,wound care,therapeutic shoe"
+
     static func ordinal(_ n: Int) -> String {
         let suffix: String
         switch (n % 100, n % 10) {
@@ -186,12 +189,23 @@ public struct CongressAdapter: SourceAdapter {
 
     public func fetch(_ source: Source, ctx: AdapterContext) async throws -> [FetchedItem] {
         let key = ctx.secrets.secret("congress.apiKey").flatMap { $0.isEmpty ? nil : $0 } ?? "DEMO_KEY"
-        let keywords = (source.config["keywords"] ?? "podiatr,foot and ankle,diabetic foot,physician fee schedule,medicare physician,scope of practice")
-            .split(separator: ",").map { $0.trimmed.lowercased() }
-        let url = "https://api.congress.gov/v3/bill?format=json&limit=250&sort=updateDate+desc&api_key=\(key)"
-        let (data, _) = try await ctx.http.get(url)
-        guard let resp = try? JSONDecoder().decode(Response.self, from: data) else { throw FetchError.parse("Congress.gov JSON") }
-        return (resp.bills ?? []).compactMap { b in
+        let keywords = (source.config["keywords"] ?? Self.defaultKeywords)
+            .split(separator: ",").map { $0.trimmed.lowercased() }.filter { !$0.isEmpty }
+        // The API has no title search, so scan recently updated bills page by page (250 per page) until the
+        // window passes `days` or `pages` is reached. Podiatry-relevant bills are rare in any single page.
+        let maxPages = max(1, Int(source.config["pages"] ?? "") ?? 4)
+        let windowStart = Date().daysAgo(Int(source.config["days"] ?? "") ?? 30)
+        var bills: [Response.Bill] = []
+        var seen = Set<String>()
+        for page in 0..<maxPages {
+            let url = "https://api.congress.gov/v3/bill?format=json&limit=250&offset=\(page * 250)&sort=updateDate+desc&api_key=\(key)"
+            let (data, _) = try await ctx.http.get(url)
+            guard let resp = try? JSONDecoder().decode(Response.self, from: data) else { throw FetchError.parse("Congress.gov JSON") }
+            let batch = resp.bills ?? []
+            for b in batch where seen.insert("\(b.congress ?? 0)-\(b.type ?? "")-\(b.number ?? "")").inserted { bills.append(b) }
+            guard batch.count == 250, let oldest = batch.last?.updateDate.flatMap({ DateParsing.parse($0) }), oldest > windowStart else { break }
+        }
+        return bills.compactMap { b in
             guard let title = b.title, let congress = b.congress, let type = b.type, let number = b.number else { return nil }
             let lower = title.lowercased()
             guard keywords.contains(where: { lower.contains($0) }) else { return nil }

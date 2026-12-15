@@ -1,0 +1,76 @@
+Verifying 32 sources and 10 monitored pages…
+Every source and page is fetched live, including ones that ship disabled. OK = operational,
+RESTR = the site refuses anonymous access (403/robots/login), FAIL = broken or erroring.
+
+OK     Podiatry conferences & meetings                OK — 30 item(s) parsed.
+       e.g. When the DOJ Knocks: Takeaways for Podiatrists from APMA 2026 | published: 2026-08-20
+RESTR  Reddit r/podiatry                              HTTP 404 from www.reddit.com  [ships disabled]
+RESTR  Reddit: podiatry mentions                      HTTP 429 from www.reddit.com  [ships disabled]
+OK     Student Doctor Network — podiatry              OK — 39 item(s) parsed.
+       e.g. Podiatry in Alberta, Canada | published: n/a
+OK     Indiana podiatry                               OK — 86 item(s) parsed.
+       e.g. Podiatrists Urge You to Stop Wearing These 6 Shoes—and What They Recommend Instead | published: 2026-11-29
+OK     Podiatry employment news                       OK — 49 item(s) parsed.
+       e.g. TSA Just Implemented a Major Change at Airports Across the Country—Here’s What You Should  | published: 2026-11-29
+SKIP   Email newsletters (Podiatric Medical News, PM  needs credentials
+OK     Podiatry headlines                             OK — 100 item(s) parsed.
+       e.g. 12 Podiatrist-approved Winter Boots You’ll Want to Live in This Season—Featuring Vionic, C | published: 2026-12-15
+OK     Podiatry trade press                           OK — 100 item(s) parsed.
+       e.g. Wound Care Q&A | Podiatry Today | published: 2021-06-15
+OK     AI in podiatry & foot care                     OK — 50 item(s) parsed.
+       e.g. An AI-driven framework for diabetic foot ulcer classification, segmentation, and depth est | published: 2026-06-17
+OK     FDA 510(k) clearances (foot & ankle)           OK — 40 item(s) parsed.
+       e.g. 510(k) K263811: OsteoCentric Ankle Fusion Plating System — Osteocentric Technologies, Inc. | published: 2026-11-25
+OK     FDA device recalls (foot & ankle)              OK — 40 item(s) parsed.
+       e.g. Device recall: Medline Brand beds, including homecare beds, bariatric beds, and long-term- | published: 2026-10-13
+OK     Foot & ankle devices and implants              OK — 8 item(s) parsed.
+       e.g. Paragon 28 wins FDA IDE approval for study of talar replacement system | published: 2023-09-11
+OK     Private equity & consolidation                 OK — 10 item(s) parsed.
+       e.g. NMS-backed USFAS acquires two Virginia podiatry practices | published: 2026-11-03
+OK     CMS & Medicare policy news                     OK — 100 item(s) parsed.
+       e.g. CMS Releases Final 2008 Medicare Physician Fee Schedule | published: 2026-12-14
+OK     CPT & coding developments                      OK — 6 item(s) parsed.
+       e.g. What the Proposed CMS 2027 Physician Fee Schedule Means for Podiatry | published: 2026-08-17
+OK     Congress.gov — relevant bills                  OK — 1 item(s) parsed.
+       e.g. HR 11303: Medicare Coverage Determination Improvement Act | published: 2026-12-08
+OK     Federal Register — CMS physician payment       OK — 5 item(s) parsed.
+       e.g. Medicare Program; Calendar Year (CY) 2024 Home Health (HH) Prospective Payment System Rate | published: 2023-11-12
+OK     Federal Register — podiatry                    OK — 40 item(s) parsed.
+       e.g. Medicare and Medicaid Programs; CY 2026 Payment Policies Under the Physician Fee Schedule  | published: 2025-11-04
+OK     Medicare contractors (MAC) foot care           OK — 8 item(s) parsed.
+       e.g. Topical oxygen for wounds headed toward CMS coverage | published: 2026-09-25
+OK     Scope of practice & parity                     OK — 32 item(s) parsed.
+       e.g. Scope creep in health care: 2024 trends and the latest scope of practice legislation in Mi | published: 2024-05-10
+SKIP   State legislation (LegiScan)                   needs credentials
+OK     AAPPM / ASPS / other societies                 OK — 10 item(s) parsed.
+       e.g. Columbia VA Podiatrist Dr. Brandon Brooks Wins National Recognition for Groundbreaking Res | published: 2024-11-22
+OK     ACFAS in the news                              OK — 9 item(s) parsed.
+       e.g. Highlights From ACFAS 2026: TAR Essentials | published: 2026-04-28
+OK     APMA in the news                               OK — 50 item(s) parsed.
+       e.g. When the DOJ Knocks: Takeaways for Podiatrists from APMA 2026 | published: 2026-08-20
+OK     State podiatric medical associations           OK — 51 item(s) parsed.
+       e.g. Frank Robert Foster | published: 2026-12-01
+OK     AACPM / CPME / podiatric education             OK — 50 item(s) parsed.
+       e.g. WesternU College of Podiatric Medicine celebrates Class of 2028 100% board exam pass rate | published: 2026-11-16
+OK     ABFAS / ABPM certification news                OK — 35 item(s) parsed.
+       e.g. Atlanta VAHCS Podiatry Resident Selected as National Resident Ambassador | published: 2026-07-13
+OK     AOFAS (interprofessional watch)                OK — 43 item(s) parsed.
+       e.g. Scott J. Ellis, MD, Installed as AOFAS® President | published: 2026-09-21
+OK     Diabetic foot trials & reviews (PubMed)        OK — 5 item(s) parsed.
+       e.g. Postoperative Antibiotic Strategies Following Surgical Management of Diabetic Foot Osteomy | published: n/a
+OK     Foot & ankle journals (PubMed)                 OK — 22 item(s) parsed.
+       e.g. Is Self-Reported Ankle Instability Associated With Dynamic Balance and Jump Performance in | published: 2026-12-12
+OK     Podiatry research (PubMed)                     OK — 16 item(s) parsed.
+       e.g. Efficacy of Arch Contouring Foot Orthoses for Midfoot Osteoarthritis : A Randomized Contro | published: 2026-12-14
+OK     Page: AACPM — Home                             baseline captured (18 lines)
+OK     Page: AAPPM — Home                             baseline captured (77 lines)
+OK     Page: ABFAS — Home                             baseline captured (96 lines)
+OK     Page: ABPM — Home                              baseline captured (16 lines)
+OK     Page: ACFAS — News                             baseline captured (220 lines)
+OK     Page: APMA — Advocacy victories                baseline captured (14 lines)
+OK     Page: APMA — News                              baseline captured (99 lines)
+OK     Page: CMS — Physician Fee Schedule             baseline captured (29 lines)
+OK     Page: CPME — Home                              baseline captured (52 lines)
+OK     Page: Indiana Board of Podiatric Medicine      baseline captured (133 lines)
+
+38 operational, 2 restricted, 0 failing, 2 skipped (need credentials)

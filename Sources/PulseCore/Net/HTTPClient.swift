@@ -8,6 +8,7 @@ public enum FetchError: Error, CustomStringConvertible, Sendable {
     case parse(String)
     case missingCredential(String)
     case network(String)
+    case loginRequired(String)
 
     public var description: String {
         switch self {
@@ -18,6 +19,7 @@ public enum FetchError: Error, CustomStringConvertible, Sendable {
         case .parse(let m): return "Could not parse response: \(m)"
         case .missingCredential(let m): return "Missing credential: \(m)"
         case .network(let m): return "Network error: \(m)"
+        case .loginRequired(let url): return "Redirected to a sign-in page: \(url) is not public"
         }
     }
 
@@ -25,7 +27,7 @@ public enum FetchError: Error, CustomStringConvertible, Sendable {
     public var isRestriction: Bool {
         switch self {
         case .http(let code, _): return code == 401 || code == 403 || code == 451
-        case .robotsDisallowed, .missingCredential: return true
+        case .robotsDisallowed, .missingCredential, .loginRequired: return true
         default: return false
         }
     }
@@ -74,7 +76,24 @@ public final class HTTPClient: @unchecked Sendable {
         guard (200..<300).contains(http.statusCode) else {
             throw FetchError.http(http.statusCode, req.url?.host ?? req.url?.absoluteString ?? "")
         }
+        if Self.redirectedToLogin(from: req.url, to: http.url) {
+            throw FetchError.loginRequired(req.url?.absoluteString ?? "")
+        }
         return (data, http)
+    }
+
+    /// True when following redirects landed on a sign-in page the original URL did not ask for
+    /// (members-only pages answer 200 with a login form, which must not count as a successful fetch).
+    static func redirectedToLogin(from original: URL?, to final: URL?) -> Bool {
+        guard let original, let final, original != final else { return false }
+        let markers = ["login", "log-in", "signin", "sign-in", "sso", "auth"]
+        func hits(_ u: URL) -> Bool {
+            let s = (u.path + "?" + (u.query ?? "")).lowercased()
+            return markers.contains { m in
+                s.contains("/\(m)") || s.contains("=\(m)") || s.contains("display=\(m)")
+            }
+        }
+        return hits(final) && !hits(original)
     }
 
     public func getString(_ url: String, headers: [String: String] = [:], respectRobots: Bool = false) async throws -> String {

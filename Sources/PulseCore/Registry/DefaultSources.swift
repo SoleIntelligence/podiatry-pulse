@@ -19,7 +19,7 @@ public enum DefaultSources {
     public static let all: [Source] = [
         // MARK: Professional organizations (news coverage via Google News RSS; their sites are tracked by the page monitor)
         news("org.apma", "APMA in the news", query: "\"American Podiatric Medical Association\" OR APMA podiatr", category: .organization, website: "https://www.apma.org", reliability: 0.7),
-        news("org.acfas", "ACFAS in the news", query: "\"American College of Foot and Ankle Surgeons\" OR ACFAS", category: .organization, website: "https://www.acfas.org", reliability: 0.7),
+        news("org.acfas", "ACFAS in the news", query: "\"American College of Foot and Ankle Surgeons\" OR (ACFAS (foot OR ankle OR podiatr))", category: .organization, website: "https://www.acfas.org", reliability: 0.7),
         news("org.boards", "ABFAS / ABPM certification news", query: "\"American Board of Foot and Ankle Surgery\" OR ABFAS OR \"American Board of Podiatric Medicine\"", category: .politics, website: "https://www.abfas.org", reliability: 0.7),
         news("org.education", "AACPM / CPME / podiatric education", query: "\"Council on Podiatric Medical Education\" OR AACPM OR \"podiatric medical school\" OR \"college of podiatric medicine\"", category: .politics, website: "https://www.aacpm.org", reliability: 0.65),
         news("org.aappm-asps", "AAPPM / ASPS / other societies", query: "\"American Academy of Podiatric Practice Management\" OR \"American Society of Podiatric Surgeons\" OR ACFAOM OR AAPSM", category: .organization, reliability: 0.6),
@@ -29,15 +29,19 @@ public enum DefaultSources {
         // MARK: Professional news
         news("news.podiatry", "Podiatry headlines", query: "podiatrist OR podiatry OR \"podiatric physician\"", category: .general, reliability: 0.55, minutes: 120),
         news("news.trade", "Podiatry trade press", query: "site:podiatrytoday.com OR site:podiatrym.com OR site:lowerextremityreview.com OR site:hmpgloballearningnetwork.com podiatry", category: .general, reliability: 0.65),
-        news("news.scope", "Scope of practice & parity", query: "podiatrist \"scope of practice\" OR podiatrist bill legislature OR \"podiatric physician\" parity", category: .legislation, reliability: 0.6),
+        news("news.scope", "Scope of practice & parity", query: "(podiatry OR podiatrist OR \"podiatric physician\") (\"scope of practice\" OR legislature OR \"practice act\" OR parity)", category: .legislation, reliability: 0.6),
 
         // MARK: Community discussions
         Source(id: "community.reddit.podiatry", name: "Reddit r/podiatry", website: "https://www.reddit.com/r/podiatry", kind: .rss,
                url: "https://www.reddit.com/r/podiatry/new/.rss", category: .discussion, reliability: 0.35, refreshMinutes: 60,
-               notes: "Public subreddit RSS. Reddit may rate-limit unauthenticated readers.", isBuiltin: true),
+               enabled: false, status: .restricted,
+               notes: "Reddit blocks anonymous feed readers (verified Dec 2026: HTTP 404/429 on the feed, 403 on JSON, old.reddit redirects to login). Left off; enable to retry.",
+               isBuiltin: true),
         Source(id: "community.reddit.search", name: "Reddit: podiatry mentions", website: "https://www.reddit.com", kind: .rss,
                url: "https://www.reddit.com/search.rss?q=podiatrist+OR+podiatry&sort=new", category: .discussion, reliability: 0.3,
-               refreshMinutes: 120, notes: "Site-wide Reddit search RSS (r/medicine, r/Residency, r/premed, etc.).", isBuiltin: true),
+               refreshMinutes: 120, enabled: false, status: .restricted,
+               notes: "Site-wide Reddit search RSS (r/medicine, r/Residency, r/premed, etc.). Reddit blocks anonymous feed readers (HTTP 429 as of Dec 2026). Left off; enable to retry.",
+               isBuiltin: true),
         Source(id: "community.sdn", name: "Student Doctor Network — podiatry", website: "https://forums.studentdoctor.net",
                kind: .linkList, url: "https://forums.studentdoctor.net/tags/podiatry/",
                config: ["pathContains": "/threads/", "minTextLength": "12", "itemKind": "discussion"], category: .discussion,
@@ -60,7 +64,7 @@ public enum DefaultSources {
                url: "https://api.legiscan.com/", config: ["query": "podiatr*", "state": "ALL"], category: .legislation, reliability: 0.9,
                refreshMinutes: 720, enabled: false, notes: "Requires a free LegiScan API key. Enable after adding the key.", isBuiltin: true),
         news("gov.cms.news", "CMS & Medicare policy news", query: "CMS Medicare \"physician fee schedule\" OR \"conversion factor\" OR podiatry Medicare", category: .legislation, reliability: 0.6),
-        news("gov.mac", "Medicare contractors (MAC) foot care", query: "Noridian OR Novitas OR Palmetto OR \"First Coast\" OR CGS OR WPS \"foot care\" OR podiatry LCD", category: .legislation, reliability: 0.6),
+        news("gov.mac", "Medicare contractors (MAC) foot care", query: "\"local coverage determination\" (foot OR podiatry OR \"skin substitute\" OR \"wound care\")", category: .legislation, reliability: 0.6),
         news("gov.coding", "CPT & coding developments", query: "CPT codes 2027 podiatry OR \"foot and ankle\" coding OR \"E/M\" podiatry", category: .legislation, reliability: 0.55),
 
         // MARK: Industry & technology
@@ -78,7 +82,7 @@ public enum DefaultSources {
         // MARK: Employment & conferences
         news("jobs.podiatry", "Podiatry employment news", query: "podiatrist hiring OR podiatrist salary OR \"podiatry residency\" OR podiatrist shortage", category: .employment, reliability: 0.5),
         news("jobs.indiana", "Indiana podiatry", query: "Indiana podiatrist OR Indiana podiatry", category: .employment, reliability: 0.5),
-        news("events.conferences", "Podiatry conferences & meetings", query: "podiatry conference OR \"ACFAS Annual Scientific Conference\" OR \"The National\" APMA OR podiatric seminar", category: .conference, reliability: 0.55, minutes: 720),
+        news("events.conferences", "Podiatry conferences & meetings", query: "(podiatry OR podiatric OR podiatrist) (conference OR meeting OR seminar OR symposium) when:180d", category: .conference, reliability: 0.55, minutes: 720),
 
         // MARK: Research (PubMed E-utilities)
         Source(id: "research.journals", name: "Foot & ankle journals (PubMed)", website: "https://pubmed.ncbi.nlm.nih.gov", kind: .pubmed,
@@ -104,9 +108,10 @@ public enum DefaultSources {
     ]
 
     public static let pages: [MonitoredPage] = [
-        MonitoredPage(name: "APMA — News", url: "https://www.apma.org/News", organization: "APMA", category: .organization),
-        MonitoredPage(name: "APMA — Advocacy", url: "https://www.apma.org/advocacy", organization: "APMA", category: .politics),
-        MonitoredPage(name: "ACFAS — News", url: "https://www.acfas.org/news", organization: "ACFAS", category: .organization),
+        MonitoredPage(name: "APMA — News", url: "https://www.apma.org/News/", organization: "APMA", category: .organization),
+        // The /advocacy hub is only a menu, and Federal Advocacy and Position Statements are members-only.
+        MonitoredPage(name: "APMA — Advocacy victories", url: "https://www.apma.org/advocacy/advocacy-policy/recent-advocacy-victories/", organization: "APMA", category: .politics),
+        MonitoredPage(name: "ACFAS — News", url: "https://www.acfas.org/professional-resources/latest-news", organization: "ACFAS", category: .organization),
         MonitoredPage(name: "ABFAS — Home", url: "https://www.abfas.org/", organization: "ABFAS", category: .politics, intervalMinutes: 1440),
         MonitoredPage(name: "ABPM — Home", url: "https://www.abpm.org/", organization: "ABPM", category: .politics, intervalMinutes: 1440),
         MonitoredPage(name: "CPME — Home", url: "https://www.cpme.org/", organization: "CPME", category: .politics, intervalMinutes: 1440),
