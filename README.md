@@ -148,7 +148,9 @@ Data lives in `~/Library/Application Support/Podiatry Pulse/pulse.sqlite`, with 
 ## Tests
 
 ```bash
-swift test
+./scripts/test.sh
 ```
+
+On a Mac with Xcode, plain `swift test` works too. With Command Line Tools only, `swift test` builds the tests but runs none, because SwiftPM does not find the Swift Testing framework on its own; the script passes the path it needs.
 
 The tests cover migrations, ingestion and URL deduplication, FTS search, RSS/Atom parsing, HTML boilerplate removal, robots.txt, MIME and quoted-printable decoding, title-similarity dedup, transparent scoring and recency, the taxonomy and entity and person-name detection, watchlist logic, the study-design classifier, trend detection, digest citation validation, the diff engine, date-only change suppression, change significance, citation formats, digest HTML/plain-text export, and the PubMed query builder.

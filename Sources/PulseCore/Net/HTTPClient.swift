@@ -94,9 +94,7 @@ public final class HTTPClient: @unchecked Sendable {
     public func isAllowed(_ url: URL) async throws -> Bool {
         guard let host = url.host, let scheme = url.scheme else { return false }
         let key = "\(scheme)://\(host)"
-        lock.lock()
-        let cached = robotsCache[key]
-        lock.unlock()
+        let cached = lock.withLock { robotsCache[key] }
         let rules: RobotsRules
         if let c = cached {
             rules = c
@@ -113,7 +111,7 @@ public final class HTTPClient: @unchecked Sendable {
                     }
                 }
             }
-            lock.lock(); robotsCache[key] = fetched; lock.unlock()
+            lock.withLock { robotsCache[key] = fetched }
             rules = fetched
         }
         var path = url.path.isEmpty ? "/" : url.path

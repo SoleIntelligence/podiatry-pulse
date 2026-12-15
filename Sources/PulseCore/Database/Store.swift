@@ -333,6 +333,7 @@ public final class Store: @unchecked Sendable {
         public var unreadChanges = 0
         public var total = 0
         public var unreadTotal = 0
+        public init() {}
     }
 
     public func counts() -> Counts {

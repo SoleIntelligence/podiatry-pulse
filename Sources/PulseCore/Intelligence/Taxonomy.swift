@@ -158,7 +158,11 @@ public enum EntityExtractor {
                 let r = m.range(at: 1)
                 guard r.location != NSNotFound else { continue }
                 let raw = ns.substring(with: r).trimmed
-                let first = raw.split(separator: " ").first.map(String.init) ?? raw
+                var first = raw.split(separator: " ").first.map(String.init) ?? raw
+                // "Dr. Scholl's" is a brand: drop a possessive before checking the stop list.
+                for suffix in ["'s", "\u{2019}s", "'"] where first.hasSuffix(suffix) {
+                    first = String(first.dropLast(suffix.count)); break
+                }
                 if notNames.contains(first) || raw.count < 3 { continue }
                 let display = re === personPatterns[0] ? "Dr. " + raw : raw
                 if !names.contains(display) { names.append(display) }

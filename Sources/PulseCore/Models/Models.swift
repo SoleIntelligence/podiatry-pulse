@@ -425,4 +425,13 @@ public struct AIUsageSummary: Sendable {
     public var monthInputTokens: Int
     public var monthOutputTokens: Int
     public var allTimeCost: Double
+
+    public init(monthCost: Double, monthCalls: Int, monthCachedHits: Int, monthInputTokens: Int, monthOutputTokens: Int, allTimeCost: Double) {
+        self.monthCost = monthCost
+        self.monthCalls = monthCalls
+        self.monthCachedHits = monthCachedHits
+        self.monthInputTokens = monthInputTokens
+        self.monthOutputTokens = monthOutputTokens
+        self.allTimeCost = allTimeCost
+    }
 }

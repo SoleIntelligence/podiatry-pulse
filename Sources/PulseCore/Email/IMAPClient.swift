@@ -15,6 +15,10 @@ public enum IMAPError: Error, CustomStringConvertible, Sendable {
     }
 }
 
+private final class ResumeFlag: @unchecked Sendable {
+    var value = false
+}
+
 /// Minimal IMAP4rev1 client over TLS (Network.framework): LOGIN, SELECT, UID SEARCH/FETCH/MOVE, LIST.
 public final class IMAPClient: @unchecked Sendable {
     private let connection: NWConnection
@@ -28,14 +32,15 @@ public final class IMAPClient: @unchecked Sendable {
 
     public func connect() async throws {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            var resumed = false
+            // The handler only ever runs on `queue` (serial), so this flag needs no further locking.
+            let resumed = ResumeFlag()
             connection.stateUpdateHandler = { state in
-                guard !resumed else { return }
+                guard !resumed.value else { return }
                 switch state {
-                case .ready: resumed = true; cont.resume()
-                case .failed(let e): resumed = true; cont.resume(throwing: IMAPError.connection(e.localizedDescription))
-                case .cancelled: resumed = true; cont.resume(throwing: IMAPError.closed)
-                case .waiting(let e): resumed = true; cont.resume(throwing: IMAPError.connection(e.localizedDescription))
+                case .ready: resumed.value = true; cont.resume()
+                case .failed(let e): resumed.value = true; cont.resume(throwing: IMAPError.connection(e.localizedDescription))
+                case .cancelled: resumed.value = true; cont.resume(throwing: IMAPError.closed)
+                case .waiting(let e): resumed.value = true; cont.resume(throwing: IMAPError.connection(e.localizedDescription))
                 default: break
                 }
             }
@@ -168,7 +173,7 @@ public final class IMAPClient: @unchecked Sendable {
             // Servers without MOVE: copy + flag deleted + expunge that UID.
             try await command("UID COPY \(uid) \(Self.quote(mailbox))")
             try await command("UID STORE \(uid) +FLAGS (\\Deleted)")
-            try? await command("UID EXPUNGE \(uid)")
+            _ = try? await command("UID EXPUNGE \(uid)")
         }
     }
 

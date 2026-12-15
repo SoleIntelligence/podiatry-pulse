@@ -76,8 +76,11 @@ public enum Log {
     }
 }
 
-extension String {
+extension StringProtocol {
     public var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
+extension String {
 
     /// Collapses all whitespace runs into single spaces.
     public var collapsedWhitespace: String {
