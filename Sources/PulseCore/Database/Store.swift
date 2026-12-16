@@ -91,6 +91,20 @@ public final class Store: @unchecked Sendable {
         }
     }
 
+    /// Rewrites built-in sources whose definition changed (kind, URL, config, notes), once per upgrade version.
+    /// Status is reset to the shipped value so nothing shows Operational without a fresh successful fetch.
+    public func upgradeBuiltinSources(_ all: [Source], version: String, ids: [String]) {
+        let key = "upgraded.sources.\(version)"
+        guard setting(key) == nil else { return }
+        for s in all where ids.contains(s.id) {
+            _ = try? db.run("""
+                UPDATE sources SET kind = ?, url = ?, config = ?, enabled = ?, status = ?, notes = ?, last_error = NULL,
+                    consecutive_failures = 0 WHERE id = ? AND is_builtin = 1
+                """, [s.kind.rawValue, s.url, JSON.encode(s.config), s.enabled, s.status.rawValue, s.notes, s.id])
+        }
+        setSetting(key, "1")
+    }
+
     public func sources() -> [Source] {
         let rows = (try? db.query("""
             SELECT s.*, (SELECT COUNT(*) FROM articles a WHERE a.source_id = s.id) AS article_count

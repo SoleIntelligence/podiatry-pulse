@@ -55,6 +55,7 @@ final class AppModel: ObservableObject {
         let s = store
         Log.sink = { level, source, message in s.log(level: level, source: source, message: message) }
         store.seedSourcesIfNeeded(DefaultSources.all)
+        store.upgradeBuiltinSources(DefaultSources.all, version: DefaultSources.upgrades.version, ids: DefaultSources.upgrades.ids)
         store.seedWatchlistsIfNeeded(DefaultSources.watchlists)
         store.seedPagesIfNeeded(DefaultSources.pages)
         if store.savedSearches().isEmpty && store.setting("seeded.searches") == nil {

@@ -40,6 +40,7 @@ public enum AdapterRegistry {
         case .legiscan: return LegiScanAdapter()
         case .linkList: return LinkListAdapter()
         case .email: return EmailNewsletterAdapter()
+        case .reddit: return RedditAdapter()
         case .webpage: return nil   // handled by PageMonitor
         }
     }

@@ -285,3 +285,60 @@ struct ExportTests {
         #expect(q.contains("2020"))
     }
 }
+
+@Suite("Reddit")
+struct RedditTests {
+    @Test func tokenParsing() throws {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let ok = Data(#"{"access_token":"abc123","token_type":"bearer","expires_in":86400,"scope":"*"}"#.utf8)
+        let t = try RedditAPI.parseToken(ok, now: now)
+        #expect(t.accessToken == "abc123")
+        #expect(t.expiresAt == now.addingTimeInterval(86400))
+        #expect(t.isValid(at: now))
+        #expect(!t.isValid(at: now.addingTimeInterval(86400)))
+
+        let bad = Data(#"{"error":"invalid_grant"}"#.utf8)
+        do {
+            _ = try RedditAPI.parseToken(bad)
+            Issue.record("invalid_grant should throw")
+        } catch let e as FetchError {
+            #expect(e.isRestriction)
+        }
+        #expect(throws: FetchError.self) { try RedditAPI.parseToken(Data("not json".utf8)) }
+    }
+
+    @Test func listingParsing() throws {
+        let json = #"""
+        {"kind":"Listing","data":{"children":[
+          {"kind":"t3","data":{"title":"Dr. Jane Smith &amp; residency match","selftext":"Anyone hear from Dr. Jane Smith about PMSR?",
+            "permalink":"/r/podiatry/comments/abc/x/","author":"footdoc","created_utc":1765900000,"subreddit":"podiatry",
+            "num_comments":12,"score":40,"thumbnail":"self","url":"https://www.reddit.com/r/podiatry/comments/abc/x/",
+            "preview":{"images":[{"source":{"url":"https://preview.redd.it/a.jpg?width=640&amp;s=xyz"}}]}}},
+          {"kind":"t3","data":{"title":"","permalink":"/r/podiatry/comments/def/"}}
+        ]}}
+        """#
+        let items = try RedditAPI.parseListing(Data(json.utf8))
+        #expect(items.count == 1)
+        let i = try #require(items.first)
+        #expect(i.title == "Dr. Jane Smith & residency match")
+        #expect(i.url == "https://www.reddit.com/r/podiatry/comments/abc/x/")
+        #expect(i.kind == .discussion)
+        #expect(i.author == "u/footdoc")
+        #expect(i.publishedAt == Date(timeIntervalSince1970: 1765900000))
+        #expect(i.extra["comments"] == "12")
+        #expect(i.imageURL == "https://preview.redd.it/a.jpg?width=640&s=xyz")
+        // Names-mentioned tagging still works off the person-name extractor.
+        #expect(!EntityExtractor.personNames(i.title + " " + i.content).isEmpty)
+    }
+
+    @Test func feedTokenURLAndRouting() {
+        let u = RedditAPI.tokenizedFeedURL("https://www.reddit.com/r/podiatry/new/.rss", token: "tok", user: "me")
+        #expect(u == "https://www.reddit.com/r/podiatry/new/.rss?feed=tok&user=me")
+        #expect(RedditAdapter.route(secrets: StaticSecrets()) == .anonymous)
+        #expect(RedditAdapter.route(secrets: StaticSecrets([RedditSecrets.feedToken: "t", RedditSecrets.feedUser: "u"])) == .feedToken)
+        let all = StaticSecrets([RedditSecrets.clientID: "i", RedditSecrets.clientSecret: "s", RedditSecrets.username: "u",
+                                 RedditSecrets.password: "p", RedditSecrets.feedToken: "t", RedditSecrets.feedUser: "u"])
+        #expect(RedditAdapter.route(secrets: all) == .oauth)
+        #expect(RedditAPI.userAgent(username: "footdoc") == "macos:com.soleintelligence.podiatrypulse:v1.0 (by /u/footdoc)")
+    }
+}

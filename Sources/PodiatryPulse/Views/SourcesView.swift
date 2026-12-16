@@ -209,6 +209,7 @@ struct SourceEditor: View {
         case .legiscan: return "query = LegiScan search (e.g. podiatr*) · state = ALL or a 2-letter code. Needs a LegiScan key."
         case .linkList: return "pathContains = /news/, /press/ (keep links whose path contains any) · minTextLength = 24 · allowExternal = 1. robots.txt is always honoured."
         case .email: return "senders = a@x.com, b@y.com · host = imap.gmail.com · trashAfterImport = 1 (move to Trash after import) or 0 · days = 21"
+        case .reddit: return "subreddit = podiatry · query = search terms (blank = newest posts) · limit = 50. Add Reddit access in Settings › Integrations."
         case .webpage: return ""
         }
     }

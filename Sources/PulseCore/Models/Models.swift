@@ -55,7 +55,7 @@ public enum ArticleKind: String, Codable, Sendable {
 
 /// How a source is collected.
 public enum SourceKind: String, CaseIterable, Codable, Identifiable, Sendable {
-    case rss, pubmed, federalRegister, congress, openFDA, legiscan, linkList, webpage, email
+    case rss, pubmed, federalRegister, congress, openFDA, legiscan, linkList, webpage, email, reddit
 
     public var id: String { rawValue }
     public var title: String {
@@ -69,6 +69,7 @@ public enum SourceKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .linkList: return "Web page (link scrape)"
         case .webpage: return "Web page (change monitor)"
         case .email: return "Email newsletter (IMAP)"
+        case .reddit: return "Reddit (API or feed token)"
         }
     }
 }
@@ -230,13 +231,15 @@ public struct FetchedItem: Sendable {
     public var eventDate: Date?
     public var categoryHint: IntelCategory?
     public var extra: [String: String]
+    /// Lead image supplied by the feed or API itself (media:content, enclosure, Reddit preview).
+    public var imageURL: String?
 
     public init(url: String, title: String, summary: String = "", content: String = "", author: String? = nil,
                 publishedAt: Date? = nil, kind: ArticleKind = .news, eventDate: Date? = nil,
-                categoryHint: IntelCategory? = nil, extra: [String: String] = [:]) {
+                categoryHint: IntelCategory? = nil, extra: [String: String] = [:], imageURL: String? = nil) {
         self.url = url; self.title = title; self.summary = summary; self.content = content
         self.author = author; self.publishedAt = publishedAt; self.kind = kind; self.eventDate = eventDate
-        self.categoryHint = categoryHint; self.extra = extra
+        self.categoryHint = categoryHint; self.extra = extra; self.imageURL = imageURL
     }
 }
 

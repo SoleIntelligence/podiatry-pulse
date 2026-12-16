@@ -326,14 +326,40 @@ struct IntegrationSettings: View {
         Field(key: "openfda.apiKey", label: "openFDA API key", secure: true, help: "Optional; raises openFDA's rate limit. open.fda.gov/apis/authentication."),
     ]
 
+    let redditFields: [Field] = [
+        Field(key: RedditSecrets.clientID, label: "Reddit app client ID", secure: false, help: "Route 1: the string under your app's name at reddit.com/prefs/apps (type: script)."),
+        Field(key: RedditSecrets.clientSecret, label: "Reddit app secret", secure: true, help: "Shown as \"secret\" on the same app page."),
+        Field(key: RedditSecrets.username, label: "Reddit username", secure: false, help: "The account that created the app. No u/ prefix."),
+        Field(key: RedditSecrets.password, label: "Reddit password", secure: true, help: "Stored only in your Mac's Keychain and sent only to reddit.com. Accounts with two-factor login can't use this route; use the feed token instead."),
+        Field(key: RedditSecrets.feedToken, label: "Reddit feed token", secure: true, help: "Route 2: from reddit.com/prefs/feeds, copy the value after feed= in any private RSS link."),
+        Field(key: RedditSecrets.feedUser, label: "Reddit feed username", secure: false, help: "The value after user= in that same link."),
+    ]
+    @State private var showRedditHelp = false
+
     var body: some View {
         Form {
+            Section {
+                HStack {
+                    Text("Route in use: ").foregroundStyle(.secondary) + Text(redditRouteName).fontWeight(.semibold)
+                    Spacer()
+                    Button { showRedditHelp.toggle() } label: { Label("How to get Reddit access", systemImage: "questionmark.circle") }
+                        .buttonStyle(.link)
+                        .popover(isPresented: $showRedditHelp, arrowEdge: .trailing) { RedditHelpPopover() }
+                }
+                ForEach(redditFields) { f in
+                    VStack(alignment: .leading, spacing: 2) {
+                        fieldRow(f)
+                        Text(f.help).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } header: {
+                Label("Reddit", systemImage: "bubble.left.and.bubble.right")
+            } footer: {
+                Text("The Reddit sources stay Restricted until a real fetch succeeds. After saving, open Sources and press Test on a Reddit source.")
+            }
             ForEach(fields) { f in
                 Section {
-                    HStack {
-                        if f.secure { SecureField(f.label, text: binding(f.key)) } else { TextField(f.label, text: binding(f.key)) }
-                        if Keychain.shared.secret(f.key) != nil { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Saved") }
-                    }
+                    fieldRow(f)
                 } footer: { Text(f.help) }
             }
             HStack {
@@ -350,7 +376,74 @@ struct IntegrationSettings: View {
         .formStyle(.grouped)
     }
 
+    var redditRouteName: String {
+        switch RedditAdapter.route(secrets: Keychain.shared) {
+        case .oauth: return "Reddit API app"
+        case .feedToken: return "Personal feed token"
+        case .anonymous: return "None yet (Reddit blocks anonymous readers)"
+        }
+    }
+
+    func fieldRow(_ f: Field) -> some View {
+        HStack {
+            if f.secure { SecureField(f.label, text: binding(f.key)) } else { TextField(f.label, text: binding(f.key)) }
+            if Keychain.shared.secret(f.key) != nil {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Saved in Keychain")
+                Button { Keychain.shared.set(f.key, nil); values[f.key] = nil; saved = "Removed \(f.label)." } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.borderless).help("Remove from Keychain")
+            }
+        }
+    }
+
     func binding(_ key: String) -> Binding<String> {
         Binding(get: { values[key] ?? "" }, set: { values[key] = $0 })
+    }
+}
+
+/// Explains the two ways to give Podiatry Pulse access to Reddit.
+struct RedditHelpPopover: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Reddit access").font(.headline)
+            Text("Reddit now refuses anonymous feed readers. Pick one route. Everything you enter is kept in your Mac's Keychain and sent only to reddit.com.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            route(1, "Reddit API app (best)", [
+                "Sign in at reddit.com and open reddit.com/prefs/apps.",
+                "Choose \"create another app\", pick the type \"script\", any name, redirect uri http://localhost:8080.",
+                "Copy the client ID (under the app name) and the secret.",
+                "Enter both plus your Reddit username and password. Reddit may need to approve new API apps first; if it says so, use route 2 meanwhile.",
+            ], link: "https://www.reddit.com/prefs/apps")
+            route(2, "Personal feed token (quick)", [
+                "Sign in at reddit.com and open reddit.com/prefs/feeds.",
+                "Copy any private RSS link. It ends in ?feed=…&user=….",
+                "Paste the feed value as the token and the user value as the username.",
+            ], link: "https://www.reddit.com/prefs/feeds")
+            Text("Then open Sources and press Test on a Reddit source. It turns Operational only after posts actually come back.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(18)
+        .frame(width: 400)
+    }
+
+    func route(_ n: Int, _ title: String, _ steps: [String], link: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("\(n)").font(.caption.weight(.bold)).foregroundStyle(.white).frame(width: 18, height: 18)
+                    .background(Circle().fill(Color.accentColor))
+                Text(title).font(.subheadline.weight(.semibold))
+                Spacer()
+                if let u = URL(string: link) { Link("Open", destination: u).font(.caption) }
+            }
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
+                HStack(alignment: .top, spacing: 6) {
+                    Text("\(i + 1).").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 16, alignment: .trailing)
+                    Text(s).font(.caption).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(10)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
     }
 }

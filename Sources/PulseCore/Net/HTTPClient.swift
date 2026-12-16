@@ -9,6 +9,8 @@ public enum FetchError: Error, CustomStringConvertible, Sendable {
     case missingCredential(String)
     case network(String)
     case loginRequired(String)
+    /// The site needs the user's own credentials; the message says where to add them.
+    case accessRequired(String)
 
     public var description: String {
         switch self {
@@ -20,6 +22,7 @@ public enum FetchError: Error, CustomStringConvertible, Sendable {
         case .missingCredential(let m): return "Missing credential: \(m)"
         case .network(let m): return "Network error: \(m)"
         case .loginRequired(let url): return "Redirected to a sign-in page: \(url) is not public"
+        case .accessRequired(let m): return m
         }
     }
 
@@ -27,7 +30,7 @@ public enum FetchError: Error, CustomStringConvertible, Sendable {
     public var isRestriction: Bool {
         switch self {
         case .http(let code, _): return code == 401 || code == 403 || code == 451
-        case .robotsDisallowed, .missingCredential, .loginRequired: return true
+        case .robotsDisallowed, .missingCredential, .loginRequired, .accessRequired: return true
         default: return false
         }
     }

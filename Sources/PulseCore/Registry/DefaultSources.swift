@@ -16,6 +16,11 @@ public enum DefaultSources {
                refreshMinutes: minutes, notes: notes.isEmpty ? "Google News RSS search: \(query)" : notes, isBuiltin: true)
     }
 
+    static let redditNote = "Reddit blocks anonymous readers, so this stays Restricted until you add Reddit access in Settings › Integrations (an API app, or your personal feed token) and a fetch succeeds."
+
+    /// Built-in sources whose definition changed after release; `Store.upgradeBuiltinSources` rewrites them once per version.
+    public static let upgrades: (version: String, ids: [String]) = ("reddit-api-1", ["community.reddit.podiatry", "community.reddit.search"])
+
     public static let all: [Source] = [
         // MARK: Professional organizations (news coverage via Google News RSS; their sites are tracked by the page monitor)
         news("org.apma", "APMA in the news", query: "\"American Podiatric Medical Association\" OR APMA podiatr", category: .organization, website: "https://www.apma.org", reliability: 0.7),
@@ -32,16 +37,13 @@ public enum DefaultSources {
         news("news.scope", "Scope of practice & parity", query: "(podiatry OR podiatrist OR \"podiatric physician\") (\"scope of practice\" OR legislature OR \"practice act\" OR parity)", category: .legislation, reliability: 0.6),
 
         // MARK: Community discussions
-        Source(id: "community.reddit.podiatry", name: "Reddit r/podiatry", website: "https://www.reddit.com/r/podiatry", kind: .rss,
-               url: "https://www.reddit.com/r/podiatry/new/.rss", category: .discussion, reliability: 0.35, refreshMinutes: 60,
-               enabled: false, status: .restricted,
-               notes: "Reddit blocks anonymous feed readers (verified Dec 2026: HTTP 404/429 on the feed, 403 on JSON, old.reddit redirects to login). Left off; enable to retry.",
-               isBuiltin: true),
-        Source(id: "community.reddit.search", name: "Reddit: podiatry mentions", website: "https://www.reddit.com", kind: .rss,
-               url: "https://www.reddit.com/search.rss?q=podiatrist+OR+podiatry&sort=new", category: .discussion, reliability: 0.3,
-               refreshMinutes: 120, enabled: false, status: .restricted,
-               notes: "Site-wide Reddit search RSS (r/medicine, r/Residency, r/premed, etc.). Reddit blocks anonymous feed readers (HTTP 429 as of Dec 2026). Left off; enable to retry.",
-               isBuiltin: true),
+        Source(id: "community.reddit.podiatry", name: "Reddit r/podiatry", website: "https://www.reddit.com/r/podiatry", kind: .reddit,
+               url: "https://www.reddit.com/r/podiatry", config: ["subreddit": "podiatry"], category: .discussion, reliability: 0.35,
+               refreshMinutes: 60, status: .restricted, notes: redditNote, isBuiltin: true),
+        Source(id: "community.reddit.search", name: "Reddit: podiatry mentions", website: "https://www.reddit.com", kind: .reddit,
+               url: "https://www.reddit.com/search", config: ["query": "podiatrist OR podiatry OR podiatric"], category: .discussion,
+               reliability: 0.3, refreshMinutes: 120, status: .restricted,
+               notes: "Site-wide Reddit search (r/medicine, r/Residency, r/premed, etc.). " + redditNote, isBuiltin: true),
         Source(id: "community.sdn", name: "Student Doctor Network — podiatry", website: "https://forums.studentdoctor.net",
                kind: .linkList, url: "https://forums.studentdoctor.net/tags/podiatry/",
                config: ["pathContains": "/threads/", "minTextLength": "12", "itemKind": "discussion"], category: .discussion,
