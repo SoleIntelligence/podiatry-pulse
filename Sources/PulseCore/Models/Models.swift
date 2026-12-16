@@ -219,7 +219,7 @@ public struct Article: Identifiable, Hashable, Sendable {
 
     /// Breaking = publication date known and within 48 hours. Undated items are never breaking.
     public var isBreaking: Bool {
-        guard let p = publishedAt else { return false }
+        guard let p = publishedAt, !headlineLooksOld else { return false }
         return Date().timeIntervalSince(p) < 48 * 3600
     }
 
@@ -230,7 +230,29 @@ public struct Article: Identifiable, Hashable, Sendable {
     }
 
     public var effectiveDate: Date { publishedAt ?? discoveredAt }
+    /// True when every year named in the headline is at least two years back ("Final 2008 Fee Schedule").
+    /// Aggregators sometimes stamp old pages with a fresh date; those must not look like breaking news.
+    public var headlineLooksOld: Bool {
+        let thisYear = Calendar.current.component(.year, from: Date())
+        let years = title.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }.filter { $0 >= 1980 && $0 <= thisYear + 2 }
+        guard let newest = years.max() else { return false }
+        return newest <= thisYear - 2
+    }
+
     public var displaySummary: String { ai?.summary ?? summary }
+
+    /// Summary for cards: empty when the feed only repeated the headline and publisher (as Google News does).
+    public var cardSummary: String {
+        if let s = ai?.summary, !s.isEmpty { return s }
+        var s = summary.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let t = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if s.lowercased().hasPrefix(t.lowercased()) { s = String(s.dropFirst(t.count)) }
+        for name in [extra["publisher"], sourceName].compactMap({ $0 }) where !name.isEmpty {
+            if s.trimmed.lowercased().hasSuffix(name.lowercased()) { s = String(s.trimmed.dropLast(name.count)) }
+        }
+        s = s.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "-\u{2013}\u{2014}|:\u{00B7}")))
+        return s.count < 12 ? "" : s
+    }
 }
 
 /// Raw item returned by an adapter before persistence.

@@ -401,3 +401,48 @@ struct ImageTests {
         #expect(store.article(id: id)?.imagePath == "/tmp/x.jpg")
     }
 }
+
+@Suite("Card summaries")
+struct CardSummaryTests {
+    func article(title: String, summary: String, publisher: String) throws -> Article {
+        let store = try Store(path: ":memory:")
+        store.seedSourcesIfNeeded(DefaultSources.all)
+        let item = FetchedItem(url: "https://news.google.com/rss/articles/y", title: title, summary: summary, extra: ["publisher": publisher])
+        let id = try store.insertArticle(Store.NewArticle(sourceID: "news.podiatry", sourceName: "Google News", item: item, urlHash: "h2", titleKey: "k",
+                                                          category: .general, tags: [], entities: [], relevance: 10, breakdown: [], duplicateOf: nil))
+        return try #require(store.article(id: id))
+    }
+
+    @Test func headlineEchoIsDropped() throws {
+        let a = try article(title: "CMS finalizes 2027 fee schedule", summary: "CMS finalizes 2027 fee schedule  Healio", publisher: "Healio")
+        #expect(a.cardSummary.isEmpty)
+    }
+
+    @Test func realSummaryIsKept() throws {
+        let a = try article(title: "CMS finalizes 2027 fee schedule", summary: "The final rule cuts the conversion factor by 2.8 percent.", publisher: "Healio")
+        #expect(a.cardSummary == "The final rule cuts the conversion factor by 2.8 percent.")
+    }
+}
+
+@Suite("Freshness")
+struct FreshnessTests {
+    @Test func oldYearHeadlinesAreNotBreaking() throws {
+        let store = try Store(path: ":memory:")
+        store.seedSourcesIfNeeded(DefaultSources.all)
+        let year = Calendar.current.component(.year, from: Date())
+        func insert(_ title: String, _ hash: String) throws -> Article {
+            let item = FetchedItem(url: "https://ex.com/\(hash)", title: title, publishedAt: Date().addingTimeInterval(-3600))
+            let id = try store.insertArticle(Store.NewArticle(sourceID: "news.podiatry", sourceName: "x", item: item, urlHash: hash, titleKey: hash,
+                                                              category: .general, tags: [], entities: [], relevance: 10, breakdown: [], duplicateOf: nil))
+            return try #require(store.article(id: id))
+        }
+        let old = try insert("CMS Releases Final 2008 Medicare Physician Fee Schedule", "a")
+        #expect(old.headlineLooksOld)
+        #expect(!old.isBreaking)
+        let current = try insert("\(year + 1) Medicare Physician Fee Schedule changes", "b")
+        #expect(!current.headlineLooksOld)
+        #expect(current.isBreaking)
+        let noYear = try insert("APMA names new president", "c")
+        #expect(noYear.isBreaking)
+    }
+}

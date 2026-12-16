@@ -70,6 +70,7 @@ enum Freshness {
     init(_ a: Article) {
         if a.isLateDiscovery { self = .lateFind }
         else if let p = a.publishedAt, Date().timeIntervalSince(p) > 30 * 86_400 { self = .older }
+        else if a.headlineLooksOld { self = .older }
         else if a.isBreaking { self = .new }
         else { self = .none }
     }
@@ -82,7 +83,7 @@ struct FreshnessBadge: View {
         switch Freshness(article) {
         case .new: badge("New", "sparkle", Color(light: NSColor(hex: 0xC62828), dark: NSColor(hex: 0xFF6B6B)), help: "Published in the last 48 hours")
         case .lateFind: badge("Late find", "clock.arrow.circlepath", .orange, help: "Published \(article.publishedAt.map { Formatters.shortDate.string(from: $0) } ?? "earlier"), found \(article.discoveredAt.relativeDescription). Not breaking news.")
-        case .older: badge("Older", "clock", .secondary, help: "Published more than 30 days ago")
+        case .older: badge("Older", "clock", .secondary, help: article.headlineLooksOld ? "The headline refers to an earlier year; the listed date may be a re-post" : "Published more than 30 days ago")
         case .none: EmptyView()
         }
     }
@@ -171,7 +172,7 @@ struct LeadStoryCard: View {
                     .lineLimit(3)
                     .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(article.displaySummary.collapsedWhitespace)
+                Text(article.cardSummary)
                     .font(.system(size: 14))
                     .foregroundStyle(.white.opacity(0.85))
                     .lineLimit(2)
@@ -234,7 +235,7 @@ struct StoryCard: View {
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(article.displaySummary.collapsedWhitespace)
+                Text(article.cardSummary)
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)

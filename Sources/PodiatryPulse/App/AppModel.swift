@@ -72,8 +72,11 @@ final class AppModel: ObservableObject {
         reload()
         pageMonitor.explainWithAI = loaded.ai.explainPageChanges
         pageMonitor.alertThreshold = loaded.pageAlertThreshold
-        Notifier.shared.requestAuthorization()
-        startScheduler()
+        // Snapshot runs only read the database: no notifications, no background refresh.
+        if !Snapshot.requested {
+            Notifier.shared.requestAuthorization()
+            startScheduler()
+        }
     }
 
     // MARK: Data

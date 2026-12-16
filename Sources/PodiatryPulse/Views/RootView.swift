@@ -3,9 +3,11 @@ import PulseCore
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
+    // Snapshots hide the sidebar: offscreen capture cannot draw its glass material.
+    @State private var columns: NavigationSplitViewVisibility = Snapshot.requested ? .detailOnly : .automatic
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
         } detail: {

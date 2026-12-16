@@ -21,6 +21,7 @@ struct PodiatryPulseApp: App {
             RootView()
                 .environmentObject(model)
                 .frame(minWidth: 1080, minHeight: 680)
+                .task { if Snapshot.requested { await Snapshot.run(model) } }
         }
         .defaultSize(width: 1440, height: 900)
         .commands { PulseCommands(model: model) }
