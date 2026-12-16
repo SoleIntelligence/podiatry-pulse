@@ -40,6 +40,27 @@ public enum DateParsing {
 
 /// RSS 2.0 / RSS 1.0 (RDF) / Atom parser built on Foundation's XMLParser.
 public final class FeedParser: NSObject, XMLParserDelegate {
+    static let imgRegex = try! NSRegularExpression(pattern: #"<img[^>]+src\s*=\s*["']([^"']+)["']"#, options: [.caseInsensitive])
+
+    static func hasImageExtension(_ url: String) -> Bool {
+        let path = (URL(string: url)?.path ?? url).lowercased()
+        return [".jpg", ".jpeg", ".png", ".webp", ".gif"].contains { path.hasSuffix($0) }
+    }
+
+    /// First real image in an HTML fragment, skipping tracking pixels and icons.
+    static func firstImage(in html: String) -> String? {
+        guard html.contains("<img") else { return nil }
+        for m in imgRegex.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+            guard let r = Range(m.range(at: 1), in: html) else { continue }
+            let src = HTMLText.decodeEntities(String(html[r]))
+            let lower = src.lowercased()
+            if !src.hasPrefix("http") || lower.contains("pixel") || lower.contains("feedburner") || lower.contains("1x1")
+                || lower.contains("emoji") || lower.hasSuffix(".svg") || lower.contains("gravatar") { continue }
+            return src
+        }
+        return nil
+    }
+
     public struct Entry: Sendable {
         public var title = ""
         public var link = ""
@@ -48,6 +69,10 @@ public final class FeedParser: NSObject, XMLParserDelegate {
         public var author: String?
         public var published: Date?
         public var guid: String?
+        /// Lead image from media:content, media:thumbnail, an image enclosure, or the first <img> in the HTML.
+        public var imageURL: String?
+        /// Publisher home page from <source url="…"> (Google News).
+        public var sourceURL: String?
     }
 
     public private(set) var feedTitle = ""
@@ -57,6 +82,7 @@ public final class FeedParser: NSObject, XMLParserDelegate {
     private var text = ""
     private var stack: [String] = []
     private var rawDate: String?
+    private var mediaContentSeen = false
 
     public static func parse(_ data: Data) throws -> (title: String, entries: [Entry]) {
         let p = FeedParser()
@@ -77,6 +103,24 @@ public final class FeedParser: NSObject, XMLParserDelegate {
         if name == "item" || name == "entry" {
             current = Entry()
             rawDate = nil
+            mediaContentSeen = false
+        }
+        if current != nil {
+            switch name {
+            case "media:content", "media:thumbnail", "enclosure":
+                let url = attributeDict["url"] ?? ""
+                let type = (attributeDict["type"] ?? attributeDict["medium"] ?? "").lowercased()
+                let looksImage = type.hasPrefix("image") || type == "image" || name == "media:thumbnail"
+                    || (type.isEmpty && Self.hasImageExtension(url))
+                // Prefer media:content over a thumbnail; never let a later thumbnail replace it.
+                if url.hasPrefix("http"), looksImage {
+                    if current?.imageURL == nil || (name == "media:content" && !mediaContentSeen) { current?.imageURL = url }
+                    if name == "media:content" { mediaContentSeen = true }
+                }
+            case "source":
+                if let u = attributeDict["url"], u.hasPrefix("http") { current?.sourceURL = u }
+            default: break
+            }
         }
         if name == "link", current != nil {
             // Atom: <link rel="alternate" href="..."/>
@@ -124,6 +168,7 @@ public final class FeedParser: NSObject, XMLParserDelegate {
             if var e = current {
                 e.published = DateParsing.parse(rawDate)
                 if e.link.isEmpty, let g = e.guid, g.hasPrefix("http") { e.link = g }
+                if e.imageURL == nil { e.imageURL = Self.firstImage(in: e.content) ?? Self.firstImage(in: e.summary) }
                 if !e.title.isEmpty || !e.link.isEmpty { entries.append(e) }
             }
             current = nil

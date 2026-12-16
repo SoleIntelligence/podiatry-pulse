@@ -71,8 +71,10 @@ public struct RSSAdapter: SourceAdapter {
                 let hay = (title + " " + content).lowercased()
                 guard requireTerms.contains(where: { hay.contains($0) }) else { return nil }
             }
+            if let s = e.sourceURL { extra["publisherURL"] = s }
             return FetchedItem(url: e.link, title: title.isEmpty ? "(untitled)" : title, summary: summary,
-                               content: content, author: e.author, publishedAt: e.published, kind: kind, extra: extra)
+                               content: content, author: e.author, publishedAt: e.published, kind: kind, extra: extra,
+                               imageURL: e.imageURL)
         }
     }
 }

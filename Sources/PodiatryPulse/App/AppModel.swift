@@ -16,6 +16,7 @@ final class AppModel: ObservableObject {
     let pageMonitor: PageMonitor
     let researchMonitor: ResearchMonitor
     let aiClient: AIClient
+    let imageFetcher: ImageFetcher
 
     @Published var selection: SidebarItem? = .today
     @Published var settings: AppSettings { didSet { if settings != oldValue { persistSettings(oldValue: oldValue) } } }
@@ -50,6 +51,7 @@ final class AppModel: ObservableObject {
         engine = IngestionEngine(store: store, http: http, secrets: Keychain.shared, ai: aiClient,
                                  scorer: RelevanceScorer(weights: loaded.weights, interestKeywords: loaded.interests))
         pageMonitor = PageMonitor(store: store, http: http, ai: aiClient)
+        imageFetcher = ImageFetcher(store: store, http: http)
         researchMonitor = ResearchMonitor(store: store, client: PubMedClient(http: http, apiKey: Keychain.shared.secret("ncbi.apiKey")))
 
         let s = store
@@ -108,6 +110,7 @@ final class AppModel: ObservableObject {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             await self.tick()
+            await self.fetchImages()
         }
     }
 
@@ -143,6 +146,22 @@ final class AppModel: ObservableObject {
         progress = "\(report.inserted) new · \(report.failures) source issue(s)"
         isRefreshing = false
         reload()
+        await fetchImages()
+    }
+
+    private var fetchingImages = false
+
+    /// Finds pictures for new items in the background, then refreshes the views that show them.
+    func fetchImages(rounds: Int = 3) async {
+        guard !fetchingImages else { return }
+        fetchingImages = true
+        defer { fetchingImages = false }
+        let fetcher = imageFetcher
+        for _ in 0..<rounds {
+            let found = await Task.detached(priority: .utility) { await fetcher.processPending(limit: 80) }.value
+            dataVersion += 1
+            if found == 0 && store.articlesNeedingImages(limit: 1).isEmpty { break }
+        }
     }
 
     func testSource(_ s: Source) async -> (Bool, String) {

@@ -202,6 +202,20 @@ public struct Article: Identifiable, Hashable, Sendable {
     public var eventDate: Date?
     public var ai: AIAnalysis?
     public var extra: [String: String]
+    /// Remote image the picture came from (feed media or the page's og:image), if any.
+    public var imageURL: String? = nil
+    /// Cached image file on disk, if one was downloaded.
+    public var imagePath: String? = nil
+
+    /// Host to fetch a favicon for: the real publisher when known, never news.google.com.
+    public var publisherHost: String? {
+        for candidate in [extra["publisherURL"], extra["linkedURL"], url] {
+            guard let c = candidate, let host = URL(string: c)?.host?.lowercased() else { continue }
+            if host.hasSuffix("news.google.com") { continue }
+            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+        return nil
+    }
 
     /// Breaking = publication date known and within 48 hours. Undated items are never breaking.
     public var isBreaking: Bool {

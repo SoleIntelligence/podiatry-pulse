@@ -2,19 +2,7 @@ import SwiftUI
 import PulseCore
 
 extension IntelCategory {
-    var color: Color {
-        switch self {
-        case .politics: return Color(red: 0.62, green: 0.36, blue: 0.86)
-        case .legislation: return Color(red: 0.86, green: 0.42, blue: 0.20)
-        case .discussion: return Color(red: 0.18, green: 0.62, blue: 0.62)
-        case .organization: return Color(red: 0.20, green: 0.48, blue: 0.90)
-        case .conference: return Color(red: 0.85, green: 0.65, blue: 0.10)
-        case .employment: return Color(red: 0.30, green: 0.65, blue: 0.32)
-        case .industry: return Color(red: 0.45, green: 0.50, blue: 0.60)
-        case .research: return Color(red: 0.82, green: 0.30, blue: 0.45)
-        case .general: return Color.secondary
-        }
-    }
+    var color: Color { Palette.color(self) }
 }
 
 extension SourceStatus {

@@ -197,12 +197,12 @@ public final class Store: @unchecked Sendable {
         try db.transaction {
             try db.run("""
                 INSERT INTO articles(source_id, url, url_hash, title, title_key, summary, content, author, published_at,
-                    discovered_at, category, tags, entities, relevance, score_breakdown, duplicate_of, kind, event_date, extra)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    discovered_at, category, tags, entities, relevance, score_breakdown, duplicate_of, kind, event_date, extra, image_url)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """, [a.sourceID, a.item.url, a.urlHash, a.item.title, a.titleKey, a.item.summary, a.item.content,
                       a.item.author, a.item.publishedAt, Date(), a.category.rawValue, JSON.encode(a.tags),
                       JSON.encode(a.entities), a.relevance, JSON.encode(a.breakdown), a.duplicateOf.map { Int64($0) },
-                      a.item.kind.rawValue, a.item.eventDate, JSON.encode(a.item.extra)])
+                      a.item.kind.rawValue, a.item.eventDate, JSON.encode(a.item.extra), a.item.imageURL])
             let id = db.lastInsertRowID
             try db.run("INSERT INTO articles_fts(rowid, title, summary, content, tags, entities, ai_text, source_name) VALUES(?,?,?,?,?,?,?,?)",
                        [id, a.item.title, a.item.summary, String(a.item.content.prefix(20_000)), a.tags.joined(separator: " "),
@@ -279,7 +279,7 @@ public final class Store: @unchecked Sendable {
     }
 
     static func article(from r: Row) -> Article {
-        Article(id: r.int64("id") ?? 0, sourceID: r.string("source_id") ?? "", sourceName: r.string("source_name") ?? "",
+        var a = Article(id: r.int64("id") ?? 0, sourceID: r.string("source_id") ?? "", sourceName: r.string("source_name") ?? "",
                 url: r.string("url") ?? "", title: r.string("title") ?? "", summary: r.string("summary") ?? "",
                 content: r.string("content") ?? "", author: r.string("author"), publishedAt: r.date("published_at"),
                 discoveredAt: r.date("discovered_at") ?? Date(),
@@ -291,6 +291,35 @@ public final class Store: @unchecked Sendable {
                 duplicateCount: r.int("dup_count") ?? 0, kind: ArticleKind(rawValue: r.string("kind") ?? "") ?? .news,
                 eventDate: r.date("event_date"), ai: JSON.decode(AIAnalysis.self, r.string("ai_json")),
                 extra: JSON.decode([String: String].self, r.string("extra")) ?? [:])
+        a.imageURL = r.string("image_url")
+        a.imagePath = r.string("image_path")
+        return a
+    }
+
+    // MARK: - Images
+
+    /// Newest articles that have not been checked for an image yet.
+    public func articlesNeedingImages(limit: Int) -> [Article] {
+        ((try? db.query("\(Self.articleSelect) WHERE a.image_checked_at IS NULL AND a.duplicate_of IS NULL ORDER BY a.discovered_at DESC LIMIT ?",
+                        [limit])) ?? []).map(Self.article(from:))
+    }
+
+    public func setImage(_ id: Int64, url: String?, path: String?) {
+        _ = try? db.run("UPDATE articles SET image_url = COALESCE(?, image_url), image_path = ?, image_checked_at = ? WHERE id = ?",
+                        [url, path, Date(), id])
+    }
+
+    /// Forgets cached files that were pruned from disk (the remote URL is kept so it can be re-fetched).
+    public func clearImagePaths(_ paths: [String]) {
+        guard !paths.isEmpty else { return }
+        _ = try? db.transaction {
+            for p in paths { try db.run("UPDATE articles SET image_path = NULL, image_checked_at = NULL WHERE image_path = ?", [p]) }
+        }
+    }
+
+    /// Image files still referenced by an article.
+    public func referencedImagePaths() -> Set<String> {
+        Set(((try? db.query("SELECT image_path FROM articles WHERE image_path IS NOT NULL")) ?? []).compactMap { $0.string("image_path") })
     }
 
     public func setRead(_ id: Int64, _ read: Bool) {

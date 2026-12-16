@@ -210,6 +210,14 @@ public enum Migrations {
             trashed INTEGER NOT NULL DEFAULT 0
         );
         """,
+        // v2 — article images. image_url: where the picture came from; image_path: the cached file;
+        // image_checked_at: when we last looked, so items without any image are not re-fetched every refresh.
+        """
+        ALTER TABLE articles ADD COLUMN image_url TEXT;
+        ALTER TABLE articles ADD COLUMN image_path TEXT;
+        ALTER TABLE articles ADD COLUMN image_checked_at REAL;
+        CREATE INDEX idx_articles_image_pending ON articles(image_checked_at) WHERE image_checked_at IS NULL;
+        """,
     ]
 
     public static func migrate(_ db: SQLiteDatabase) throws {

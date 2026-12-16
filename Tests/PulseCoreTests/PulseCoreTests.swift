@@ -342,3 +342,62 @@ struct RedditTests {
         #expect(RedditAPI.userAgent(username: "footdoc") == "macos:com.soleintelligence.podiatrypulse:v1.0 (by /u/footdoc)")
     }
 }
+
+@Suite("Images")
+struct ImageTests {
+    @Test func feedMediaIsParsed() throws {
+        let rss = """
+        <rss xmlns:media="http://search.yahoo.com/mrss/"><channel><title>T</title>
+        <item><title>A</title><link>https://ex.com/a</link><media:thumbnail url="https://ex.com/t.jpg"/><media:content url="https://ex.com/big.jpg" medium="image"/></item>
+        <item><title>B</title><link>https://ex.com/b</link><enclosure url="https://ex.com/b.png" type="image/png" length="1"/></item>
+        <item><title>C</title><link>https://ex.com/c</link><description><![CDATA[<img src="https://ex.com/pixel.gif"><p>x</p><img src="https://ex.com/c.jpg">]]></description></item>
+        <item><title>D</title><link>https://news.google.com/rss/articles/x</link><source url="https://www.podiatrytoday.com">Podiatry Today</source></item>
+        </channel></rss>
+        """
+        let entries = try FeedParser.parse(Data(rss.utf8)).entries
+        #expect(entries.map(\.imageURL) == ["https://ex.com/big.jpg", "https://ex.com/b.png", "https://ex.com/c.jpg", nil])
+        #expect(entries[3].sourceURL == "https://www.podiatrytoday.com")
+    }
+
+    @Test func ogImageIsFound() {
+        let html = """
+        <html><head><meta name="twitter:image" content="https://cdn.ex.com/tw.jpg">
+        <meta content="/img/og.jpg" property="og:image"></head></html>
+        """
+        #expect(ImageFetcher.metaImage(in: html, base: URL(string: "https://www.ex.com/news/1")) == "https://www.ex.com/img/og.jpg")
+        #expect(ImageFetcher.metaImage(in: "<meta name=\"twitter:image\" content=\"https://a.com/t.png\">", base: nil) == "https://a.com/t.png")
+        #expect(ImageFetcher.metaImage(in: "<p>none</p>", base: nil) == nil)
+    }
+
+    @Test func cachePrunesOldestOverCap() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pulse-img-\(UUID().uuidString)")
+        let cache = ImageCache(directory: dir, maxBytes: 25_000)
+        var paths: [String] = []
+        for i in 0..<4 {
+            paths.append(try cache.store(Data(repeating: UInt8(i), count: 10_000), for: "https://ex.com/\(i).jpg", contentType: "image/jpeg"))
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: Double(i) * 60)], ofItemAtPath: paths[i])
+        }
+        let stray = try cache.store(Data(count: 10), for: "https://ex.com/stray.png", contentType: "image/png")
+        let deleted = cache.prune(referenced: Set(paths))
+        #expect(!FileManager.default.fileExists(atPath: stray), "unreferenced file should be removed: \(deleted)")
+        #expect(cache.totalBytes <= 20_000)
+        #expect(FileManager.default.fileExists(atPath: paths[3]))
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    @Test func publisherHostSkipsGoogleNews() throws {
+        let store = try Store(path: ":memory:")
+        store.seedSourcesIfNeeded(DefaultSources.all)
+        let item = FetchedItem(url: "https://news.google.com/rss/articles/x", title: "T", extra: ["publisherURL": "https://www.podiatrytoday.com"],
+                               imageURL: "https://ex.com/i.jpg")
+        let id = try store.insertArticle(Store.NewArticle(sourceID: "news.podiatry", sourceName: "x", item: item, urlHash: "h1", titleKey: "t",
+                                                          category: .general, tags: [], entities: [], relevance: 10, breakdown: [], duplicateOf: nil))
+        let a = try #require(store.article(id: id))
+        #expect(a.publisherHost == "podiatrytoday.com")
+        #expect(a.imageURL == "https://ex.com/i.jpg")
+        #expect(store.articlesNeedingImages(limit: 5).map(\.id) == [id])
+        store.setImage(id, url: nil, path: "/tmp/x.jpg")
+        #expect(store.articlesNeedingImages(limit: 5).isEmpty)
+        #expect(store.article(id: id)?.imagePath == "/tmp/x.jpg")
+    }
+}
