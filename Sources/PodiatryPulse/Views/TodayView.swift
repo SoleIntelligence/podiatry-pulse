@@ -540,7 +540,7 @@ struct ChangeRow: View {
                 HStack(spacing: 8) {
                     Text("+\(change.added)").foregroundStyle(Palette.color(.employment))
                     Text("−\(change.removed)").foregroundStyle(Palette.color(.legislation))
-                    Text(change.detectedAt.relativeDescription).foregroundStyle(.tertiary)
+                    Text(change.detectedAt.relativeDescription).foregroundStyle(.tertiary).help(Formatters.dateTime.string(from: change.detectedAt))
                 }
                 .font(.caption2.monospacedDigit())
             }

@@ -34,6 +34,7 @@ public struct DigestBuilder: Sendable {
             let date = a.publishedAt.map { Formatters.shortDate.string(from: $0) } ?? "date n/a"
             let summary = a.displaySummary.collapsedWhitespace.truncated(320)
             var s = "- **\(a.title.trimmed)** — \(a.sourceName), \(date). \(summary) [\(n)]"
+            if let img = a.imageURL, img.hasPrefix("https://") { s += "\n  ![](\(img))" }
             if let why = a.ai?.whyItMatters, !why.isEmpty { s += "\n  - *Why it matters (AI interpretation):* \(why.collapsedWhitespace)" }
             if let note { s += "\n  - \(note)" }
             return s
@@ -166,6 +167,7 @@ public struct DigestBuilder: Sendable {
 public enum DigestExporter {
     public static func plainText(_ markdown: String) -> String {
         var s = markdown
+        s = s.replacingOccurrences(of: #"(?m)^\s*!\[[^\]]*\]\([^)]*\)\s*\n?"#, with: "", options: .regularExpression)
         s = s.replacingOccurrences(of: #"\*\*(.+?)\*\*"#, with: "$1", options: .regularExpression)
         s = s.replacingOccurrences(of: #"(?<![\w*])\*(?!\s)(.+?)\*"#, with: "$1", options: .regularExpression)
         s = s.replacingOccurrences(of: #"(?<!\w)_(.+?)_(?!\w)"#, with: "$1", options: .regularExpression)
@@ -180,6 +182,7 @@ public enum DigestExporter {
     public static func html(_ markdown: String, title: String = "Podiatry Pulse Weekly Digest") -> String {
         func inline(_ text: String) -> String {
             var s = text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<(?!https?://)", with: "&lt;", options: .regularExpression)
+            s = s.replacingOccurrences(of: #"!\[([^\]]*)\]\((https://[^)\s"]+)\)"#, with: "<img src=\"$2\" alt=\"$1\" loading=\"lazy\">", options: .regularExpression)
             s = s.replacingOccurrences(of: #"<(https?://[^>\s]+)>"#, with: "<a href=\"$1\">$1</a>", options: .regularExpression)
             s = s.replacingOccurrences(of: #"\[([^\]]+)\]\((https?://[^)]+)\)"#, with: "<a href=\"$2\">$1</a>", options: .regularExpression)
             s = s.replacingOccurrences(of: #"\*\*(.+?)\*\*"#, with: "<strong>$1</strong>", options: .regularExpression)
@@ -200,6 +203,10 @@ public enum DigestExporter {
                 closeLists()
                 let level = min(6, trimmed.prefix { $0 == "#" }.count)
                 out.append("<h\(level)>\(inline(String(trimmed.dropFirst(level)).trimmed))</h\(level)>")
+            } else if trimmed.hasPrefix("![") {
+                let fig = "<figure>\(inline(trimmed))</figure>"
+                if let last = out.last, last.hasSuffix("</li>") { out[out.count - 1] = String(last.dropLast(5)) + fig + "</li>" }
+                else { out.append(fig) }
             } else if trimmed.hasPrefix("- ") {
                 let depth = indent >= 2 ? 2 : 1
                 if listStack.count < depth { while listStack.count < depth { out.append("<ul>"); listStack.append("ul") } }
@@ -223,8 +230,12 @@ public enum DigestExporter {
         <style>
         :root { color-scheme: light dark; }
         body { font: 15px/1.55 -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif; max-width: 760px; margin: 40px auto; padding: 0 24px; color: #1d1d1f; }
-        h1 { font: 600 28px/1.2 "New York", Georgia, serif; margin-bottom: 4px; }
+        h1 { font: 700 32px/1.15 "New York", Georgia, serif; margin-bottom: 6px; padding-bottom: 14px;
+             border-bottom: 4px solid; border-image: linear-gradient(90deg, #6D3FC0 0 14%, #B4441A 14% 28%, #0E7C7B 28% 42%, #1F5FBF 42% 56%, #9A6A00 56% 70%, #2E7D32 70% 84%, #B0254F 84% 100%) 1; }
+        figure { margin: 6px 0 14px; } figure img { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; display: block; }
         h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #6e6e73; border-top: 1px solid #d2d2d7; padding-top: 18px; margin-top: 32px; }
+        h2::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #B4441A; margin-right: 8px; vertical-align: -1px; }
+        body > ul > li { padding: 10px 14px; border: 1px solid #e5e5ea; border-radius: 12px; list-style: none; margin-left: -40px; }
         h3 { font-size: 15px; margin-top: 20px; }
         li { margin: 8px 0; } ul ul { margin-top: 4px; color: #424245; font-size: 14px; }
         a { color: #0a66c2; text-decoration: none; } a:hover { text-decoration: underline; }
@@ -233,7 +244,7 @@ public enum DigestExporter {
         hr { border: 0; border-top: 1px solid #d2d2d7; margin: 32px 0 12px; }
         ol { font-size: 13px; color: #424245; }
         @media (prefers-color-scheme: dark) { body { background: #1c1c1e; color: #f5f5f7; } h2 { color: #a1a1a6; border-color: #3a3a3c; }
-          ul ul, ol, blockquote { color: #c7c7cc; } a, sup.ref { color: #64a8ff; } hr { border-color: #3a3a3c; } }
+          ul ul, ol, blockquote { color: #c7c7cc; } body > ul > li { border-color: #3a3a3c; } a, sup.ref { color: #64a8ff; } hr { border-color: #3a3a3c; } }
         @media print { body { margin: 0 auto; } a { color: inherit; } }
         </style></head><body>
         \(out.joined(separator: "\n"))

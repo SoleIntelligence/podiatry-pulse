@@ -30,6 +30,8 @@ enum Snapshot {
         Shot(name: "all-intelligence-grid", selection: .all),
         Shot(name: "reader", selection: .all, reader: true),
         Shot(name: "organizations", selection: .category(.organization)),
+        Shot(name: "sources", selection: .sources),
+        Shot(name: "research", selection: .research),
     ]
 
     static func run(_ model: AppModel) async {

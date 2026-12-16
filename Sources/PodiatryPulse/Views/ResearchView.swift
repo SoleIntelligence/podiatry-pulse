@@ -178,6 +178,9 @@ struct ResearchView: View {
             } else {
                 List(selection: $selectedPMID) {
                     ForEach(visible) { a in
+                        HStack(alignment: .top, spacing: 10) {
+                        RoundedRectangle(cornerRadius: 2).fill(StudyBadge.color(a.studyType)).frame(width: 4)
+                            .help("Evidence tier: \(StudyBadge.tier(a.studyType))")
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 StudyBadge(type: a.studyType)
@@ -187,6 +190,7 @@ struct ResearchView: View {
                             }
                             Text(a.title).font(.system(size: 13, weight: .medium)).lineLimit(3)
                             Text(a.firstAuthorEtAl).font(.caption).foregroundStyle(.secondary)
+                        }
                         }
                         .padding(.vertical, 3)
                         .tag(a.pmid)
@@ -284,11 +288,20 @@ struct ResearchView: View {
 
 struct StudyBadge: View {
     let type: StudyType
+    /// One color per evidence tier, so a list reads at a glance: strong, moderate, limited, unrated.
+    static func color(_ t: StudyType) -> Color {
+        t.evidenceRank >= 7 ? Palette.color(.employment) : t.evidenceRank >= 4 ? Palette.color(.organization)
+            : t.evidenceRank >= 1 ? Palette.color(.conference) : Palette.color(.general)
+    }
+    static func tier(_ t: StudyType) -> String {
+        t.evidenceRank >= 7 ? "strong (synthesis, guideline or randomized)" : t.evidenceRank >= 4 ? "moderate (observational)"
+            : t.evidenceRank >= 1 ? "limited (cross-sectional, case-based, narrative or opinion)" : "not classified"
+    }
     var body: some View {
-        let color: Color = type.evidenceRank >= 7 ? .green : type.evidenceRank >= 4 ? .blue : type.evidenceRank >= 1 ? .orange : .secondary
-        Text(type.title).font(.caption2.weight(.semibold)).foregroundStyle(color)
-            .padding(.horizontal, 5).padding(.vertical, 1)
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(color.opacity(0.5)))
+        let color = Self.color(type)
+        Text(type.title).font(.caption2.weight(.bold)).foregroundStyle(color)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(Capsule().fill(color.opacity(0.13)))
             .help("Design inferred from PubMed publication types and abstract wording")
     }
 }

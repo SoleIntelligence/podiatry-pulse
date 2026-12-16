@@ -446,3 +446,14 @@ struct FreshnessTests {
         #expect(noYear.isBreaking)
     }
 }
+
+@Suite("Digest HTML")
+struct DigestHTMLTests {
+    @Test func imagesRenderInsideTheirItem() {
+        let md = "## Major\n- **Story** — Source, Dec 1. Text [1]\n  ![](https://ex.com/a.jpg)\n- **Next** [2]"
+        let html = DigestExporter.html(md)
+        #expect(html.contains("<li><strong>Story</strong>"))
+        #expect(html.contains("<figure><img src=\"https://ex.com/a.jpg\" alt=\"\" loading=\"lazy\"></figure></li>"))
+        #expect(!html.contains("!["))
+    }
+}

@@ -2,6 +2,17 @@ import SwiftUI
 import PulseCore
 
 struct SourcesView: View {
+    /// The site a source represents, for its favicon: the website field, else the feed URL (skipping aggregators).
+    static func host(for s: Source) -> String? {
+        for raw in [s.website, s.url] {
+            let str = raw.contains("://") ? raw : "https://" + raw
+            if let h = URL(string: str)?.host, !h.isEmpty, !h.contains("news.google.") {
+                return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+            }
+        }
+        return nil
+    }
+
     @EnvironmentObject var model: AppModel
     @State private var selection: Set<String> = []
     @State private var editing: Source?
@@ -21,17 +32,24 @@ struct SourcesView: View {
                 Table(sorted, selection: $selection, sortOrder: $sortOrder) {
                     TableColumn("") { s in StatusDot(status: s.enabled ? s.status : .disabled) }.width(18)
                     TableColumn("Source", value: \.name) { s in
+                        HStack(spacing: 8) {
+                        FaviconView(host: Self.host(for: s), name: s.name, size: 18)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(s.name)
                             if !s.website.isEmpty { Text(s.website).font(.caption2).foregroundStyle(.secondary) }
+                        }
                         }
                     }
                     .width(min: 180, ideal: 240)
                     TableColumn("Method") { s in Text(s.kind.title).font(.caption) }.width(min: 90, ideal: 130)
                     TableColumn("Status") { s in
-                        Text(s.enabled ? s.status.title : "Disabled").font(.caption).foregroundStyle(s.enabled ? s.status.color : .secondary)
+                        let color = s.enabled ? s.status.color : Color.secondary
+                        Text(s.enabled ? s.status.title : "Disabled").font(.caption2.weight(.bold))
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(Capsule().fill(color.opacity(0.15)))
+                            .foregroundStyle(color)
                     }
-                    .width(80)
+                    .width(min: 86, ideal: 96)
                     TableColumn("Last success") { s in Text(s.lastSuccess.map { $0.relativeDescription } ?? "—").font(.caption) }.width(90)
                     TableColumn("Last attempt") { s in Text(s.lastAttempt.map { $0.relativeDescription } ?? "—").font(.caption) }.width(90)
                     TableColumn("Items", value: \.articleCount) { s in Text("\(s.articleCount)").font(.caption.monospacedDigit()) }.width(50)

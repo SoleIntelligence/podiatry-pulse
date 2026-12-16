@@ -55,7 +55,8 @@ struct PageChangesView: View {
                     Text("All changes").tag(Int64(-1))
                     ForEach(pages) { p in
                         HStack(spacing: 8) {
-                            StatusDot(status: p.status)
+                            FaviconView(host: URL(string: p.url)?.host?.replacingOccurrences(of: "www.", with: ""), name: p.name, size: 18)
+                                .overlay(alignment: .bottomTrailing) { StatusDot(status: p.status).scaleEffect(0.8).offset(x: 3, y: 3) }
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(p.name).lineLimit(1)
                                 Text(p.lastChecked.map { "checked \($0.relativeDescription)" } ?? "not checked yet")
@@ -90,23 +91,12 @@ struct PageChangesView: View {
                 } else {
                     List(selection: $selectedChange) {
                         ForEach(changes) { c in
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack {
-                                    if !c.isRead { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
-                                    Text(c.pageName).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                                    Spacer()
-                                    SignificanceBadge(value: c.significance)
+                            ChangeRow(change: c)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if c.aiExplanation != nil { Image(systemName: "sparkles").font(.caption2).foregroundStyle(.purple).help("AI explanation available") }
                                 }
-                                Text(c.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                HStack {
-                                    Text("+\(c.added)").foregroundStyle(.green)
-                                    Text("−\(c.removed)").foregroundStyle(.red)
-                                    Text(Formatters.dateTime.string(from: c.detectedAt)).foregroundStyle(.tertiary)
-                                    if c.aiExplanation != nil { Image(systemName: "sparkles").foregroundStyle(.purple) }
-                                }
-                                .font(.caption2.monospacedDigit())
-                            }
-                            .tag(c.id)
+                                .padding(.vertical, 4)
+                                .tag(c.id)
                         }
                     }
                 }
