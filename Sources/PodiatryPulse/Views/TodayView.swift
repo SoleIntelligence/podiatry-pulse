@@ -97,7 +97,11 @@ struct TodayView: View {
         q.since = Date().daysAgo(3)
         q.limit = 400
         let recent = store.articles(q).filter { !$0.isLateDiscovery }
-        let leadPool = recent.filter { $0.kind != .discussion && $0.kind != .pageChange }
+        let candidates = recent.filter { $0.kind != .discussion && $0.kind != .pageChange }
+        // Lead slots go to genuinely recent stories: published in the last 7 days (or undated) and not an old page re-dated.
+        let fresh = candidates.filter { a in !a.headlineLooksOld && (a.publishedAt.map { $0 > Date().daysAgo(7) } ?? true) }
+        let leadPool = fresh.count >= 4 ? fresh : fresh + candidates.filter { c in !fresh.contains { $0.id == c.id } && !c.headlineLooksOld }
+            + candidates.filter { $0.headlineLooksOld }
         // Prefer a story with a real photo for the lead.
         d.lead = leadPool.prefix(6).first { $0.imagePath != nil } ?? leadPool.first
         d.secondary = Array(leadPool.filter { $0.id != d.lead?.id }.prefix(3))
@@ -232,9 +236,9 @@ struct TodayView: View {
     var mapPanel: some View {
         Surface {
             VStack(alignment: .leading, spacing: 12) {
-                PanelTitle(title: "State activity", detail: "legislative and board stories naming a state, last 90 days", symbol: "map")
-                StateTileMap(counts: data.states.mapValues(\.count), selected: $selectedState)
-                    .frame(height: 330)
+                PanelTitle(title: "State activity", detail: "stories naming a state in legislative or board news, last 90 days · hover for details", symbol: "map")
+                StateMap(counts: data.states.mapValues(\.count), selected: $selectedState)
+                    .frame(height: 380)
                 MapLegend(maxCount: data.states.values.map(\.count).max() ?? 0)
             }
         }
@@ -254,11 +258,11 @@ struct TodayView: View {
                             }
                         }
                     }
-                    .frame(height: 330)
+                    .frame(height: 380)
                 } else {
                     Text("No state-level stories on file yet. States light up as legislative and board news comes in.")
                         .font(.callout).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 330, alignment: .topLeading)
+                        .frame(maxWidth: .infinity, minHeight: 380, alignment: .topLeading)
                 }
             }
         }
@@ -685,43 +689,105 @@ struct TrendBubble: View {
 
 // MARK: - State tile map
 
-/// The 50 states as an equal-area tile grid, so small states stay as readable as large ones.
-struct StateTileMap: View {
+/// Choropleth of the US: each state shaded by story count. Hover shows the name and count; click selects.
+struct StateMap: View {
+    static let border = Color(light: NSColor.white, dark: NSColor(hex: 0x141417))
     let counts: [String: Int]
     @Binding var selected: String?
+    @State private var hovered: String?
+    @State private var hoverPoint: CGPoint = .zero
+
+    /// State outlines as Paths in map units (975 x 610), built once.
+    @MainActor static let paths: [(shape: StateShape, path: Path)] = StateShapes.all.map { s in
+        var p = Path()
+        for ring in s.rings {
+            guard let first = ring.first else { continue }
+            p.move(to: CGPoint(x: first.x, y: first.y))
+            for pt in ring.dropFirst() { p.addLine(to: CGPoint(x: pt.x, y: pt.y)) }
+            p.closeSubpath()
+        }
+        return (s, p)
+    }
+
+    func transform(_ size: CGSize) -> CGAffineTransform {
+        let scale = min(size.width / StateShapes.width, size.height / StateShapes.height)
+        let dx = (size.width - StateShapes.width * scale) / 2
+        let dy = (size.height - StateShapes.height * scale) / 2
+        return CGAffineTransform(translationX: dx, y: dy).scaledBy(x: scale, y: scale)
+    }
+
+    func state(at point: CGPoint, size: CGSize) -> String? {
+        let p = point.applying(transform(size).inverted())
+        // Smallest match wins so DC is reachable inside Maryland's outline area.
+        return Self.paths.filter { $0.path.contains(p, eoFill: true) }
+            .min { $0.path.boundingRect.width * $0.path.boundingRect.height < $1.path.boundingRect.width * $1.path.boundingRect.height }?.shape.abbr
+    }
 
     var body: some View {
         GeometryReader { g in
-            let cols: CGFloat = 12, rows: CGFloat = 8, gap: CGFloat = 4
-            let side = min((g.size.width - gap * (cols - 1)) / cols, (g.size.height - gap * (rows - 1)) / rows)
-            let originX = (g.size.width - (side * cols + gap * (cols - 1))) / 2
+            let t = transform(g.size)
             let maxCount = max(1, counts.values.max() ?? 1)
+            let scale = t.a
             ZStack(alignment: .topLeading) {
-                ForEach(USStates.tiles, id: \.abbr) { t in
-                    let n = counts[t.abbr] ?? 0
-                    let level = MapLegend.level(n, max: maxCount)
-                    let isSel = selected == t.abbr
-                    Button { selected = isSel ? nil : t.abbr } label: {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: side * 0.16, style: .continuous)
-                                .fill(MapLegend.fill(level))
-                            RoundedRectangle(cornerRadius: side * 0.16, style: .continuous)
-                                .strokeBorder(isSel ? Palette.ink : Color.clear, lineWidth: 2)
-                            VStack(spacing: 0) {
-                                Text(t.abbr).font(.system(size: max(9, side * 0.27), weight: .bold, design: .rounded))
-                                if n > 0 { Text("\(n)").font(.system(size: max(8, side * 0.2), weight: .medium).monospacedDigit()) }
-                            }
-                            .foregroundStyle(level >= 3 ? Color.white : Palette.ink.opacity(level == 0 ? 0.45 : 0.85))
+                Canvas { ctx, _ in
+                    for (shape, path) in Self.paths {
+                        let n = counts[shape.abbr] ?? 0
+                        let p = path.applying(t)
+                        ctx.fill(p, with: .color(MapLegend.fill(MapLegend.level(n, max: maxCount))), style: FillStyle(eoFill: true))
+                        ctx.stroke(p, with: .color(Self.border), lineWidth: 1)
+                    }
+                    for key in [hovered, selected].compactMap({ $0 }) {
+                        if let hit = Self.paths.first(where: { $0.shape.abbr == key }) {
+                            ctx.stroke(hit.path.applying(t), with: .color(Palette.ink), lineWidth: key == selected ? 2 : 1.4)
                         }
                     }
-                    .buttonStyle(.plain)
-                    .frame(width: side, height: side)
-                    .offset(x: originX + CGFloat(t.col) * (side + gap), y: CGFloat(t.row) * (side + gap))
-                    .help("\(USStates.name(for: t.abbr)): \(n) stor\(n == 1 ? "y" : "ies")")
-                    .accessibilityLabel("\(USStates.name(for: t.abbr)), \(n) stories")
+                }
+                // Labels only where there is activity, or for the selected state.
+                ForEach(Self.paths.filter { (counts[$0.shape.abbr] ?? 0) > 0 || $0.shape.abbr == selected }, id: \.shape.abbr) { item in
+                    let s = item.shape
+                    let n = counts[s.abbr] ?? 0
+                    let lp = CGPoint(x: s.labelPoint.x, y: s.labelPoint.y).applying(t)
+                    let level = MapLegend.level(n, max: maxCount)
+                    let small = s.largestRingBounds.width * scale < 26
+                    VStack(spacing: -1) {
+                        Text(s.abbr).font(.system(size: 10, weight: .bold, design: .rounded))
+                        if n > 0 { Text("\(n)").font(.system(size: 9, weight: .semibold).monospacedDigit()) }
+                    }
+                    .foregroundStyle(small ? Palette.ink : (level >= 3 ? Color.white : Palette.ink))
+                    .padding(.horizontal, small ? 3 : 0)
+                    .background { if small { Capsule().fill(Palette.card.opacity(0.9)) } }
+                    .position(small ? CGPoint(x: lp.x + 22, y: lp.y) : lp)
+                    .allowsHitTesting(false)
+                }
+                if let h = hovered {
+                    let n = counts[h] ?? 0
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(USStates.name(for: h)).font(.system(size: 12, weight: .semibold))
+                        Text(n == 0 ? "No stories" : "\(n) stor\(n == 1 ? "y" : "ies") · click to list").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 9).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.regularMaterial))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.hairline))
+                    .fixedSize()
+                    .position(x: min(max(hoverPoint.x, 70), g.size.width - 70), y: max(hoverPoint.y - 30, 18))
+                    .allowsHitTesting(false)
                 }
             }
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let p): hoverPoint = p; hovered = state(at: p, size: g.size)
+                case .ended: hovered = nil
+                }
+            }
+            .onTapGesture { p in
+                if let s = state(at: p, size: g.size) { selected = selected == s ? nil : s }
+            }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Map of state activity")
+        .accessibilityValue(counts.filter { $0.value > 0 }.sorted { $0.value > $1.value }
+            .map { "\(USStates.name(for: $0.key)) \($0.value)" }.joined(separator: ", "))
     }
 }
 
@@ -734,7 +800,7 @@ struct MapLegend: View {
     static func fill(_ level: Int) -> Color {
         let base = Palette.color(.legislation)
         switch level {
-        case 0: return Color.secondary.opacity(0.1)
+        case 0: return Color.secondary.opacity(0.14)
         case 1: return base.opacity(0.22)
         case 2: return base.opacity(0.45)
         case 3: return base.opacity(0.72)
@@ -753,27 +819,6 @@ struct MapLegend: View {
 }
 
 enum USStates {
-    struct Tile { let abbr: String; let col: Int; let row: Int }
-
-    static let tiles: [Tile] = [
-        .init(abbr: "AK", col: 0, row: 0), .init(abbr: "ME", col: 11, row: 0),
-        .init(abbr: "WI", col: 6, row: 1), .init(abbr: "VT", col: 10, row: 1), .init(abbr: "NH", col: 11, row: 1),
-        .init(abbr: "WA", col: 1, row: 2), .init(abbr: "ID", col: 2, row: 2), .init(abbr: "MT", col: 3, row: 2), .init(abbr: "ND", col: 4, row: 2),
-        .init(abbr: "MN", col: 5, row: 2), .init(abbr: "IL", col: 6, row: 2), .init(abbr: "MI", col: 7, row: 2), .init(abbr: "NY", col: 9, row: 2),
-        .init(abbr: "MA", col: 10, row: 2),
-        .init(abbr: "OR", col: 1, row: 3), .init(abbr: "NV", col: 2, row: 3), .init(abbr: "WY", col: 3, row: 3), .init(abbr: "SD", col: 4, row: 3),
-        .init(abbr: "IA", col: 5, row: 3), .init(abbr: "IN", col: 6, row: 3), .init(abbr: "OH", col: 7, row: 3), .init(abbr: "PA", col: 8, row: 3),
-        .init(abbr: "NJ", col: 9, row: 3), .init(abbr: "CT", col: 10, row: 3), .init(abbr: "RI", col: 11, row: 3),
-        .init(abbr: "CA", col: 1, row: 4), .init(abbr: "UT", col: 2, row: 4), .init(abbr: "CO", col: 3, row: 4), .init(abbr: "NE", col: 4, row: 4),
-        .init(abbr: "MO", col: 5, row: 4), .init(abbr: "KY", col: 6, row: 4), .init(abbr: "WV", col: 7, row: 4), .init(abbr: "VA", col: 8, row: 4),
-        .init(abbr: "MD", col: 9, row: 4), .init(abbr: "DE", col: 10, row: 4),
-        .init(abbr: "AZ", col: 2, row: 5), .init(abbr: "NM", col: 3, row: 5), .init(abbr: "KS", col: 4, row: 5), .init(abbr: "AR", col: 5, row: 5),
-        .init(abbr: "TN", col: 6, row: 5), .init(abbr: "NC", col: 7, row: 5), .init(abbr: "SC", col: 8, row: 5),
-        .init(abbr: "OK", col: 4, row: 6), .init(abbr: "LA", col: 5, row: 6), .init(abbr: "MS", col: 6, row: 6), .init(abbr: "AL", col: 7, row: 6),
-        .init(abbr: "GA", col: 8, row: 6),
-        .init(abbr: "HI", col: 0, row: 7), .init(abbr: "TX", col: 4, row: 7), .init(abbr: "FL", col: 9, row: 7),
-    ]
-
     static let names: [String: String] = [
         "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado", "CT": "Connecticut",
         "DE": "Delaware", "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa",

@@ -457,3 +457,28 @@ struct DigestHTMLTests {
         #expect(!html.contains("!["))
     }
 }
+
+@Suite("State shapes")
+struct StateShapeTests {
+    @Test func loadsFiftyStatesAndDC() {
+        let all = StateShapes.all
+        #expect(all.count == 51)
+        #expect(Set(all.map(\.abbr)).count == 51)
+        #expect(all.contains { $0.abbr == "DC" })
+        for s in all {
+            #expect(!s.rings.isEmpty, "\(s.name) has no outline")
+            for ring in s.rings { for p in ring {
+                #expect(p.x >= -60 && p.x <= 975 && p.y >= 0 && p.y <= 610)
+            } }
+        }
+    }
+
+    @Test func insetsAndMainlandAreWhereExpected() throws {
+        let ak = try #require(StateShapes.all.first { $0.abbr == "AK" })
+        let me = try #require(StateShapes.all.first { $0.abbr == "ME" })
+        let tx = try #require(StateShapes.all.first { $0.abbr == "TX" })
+        #expect(ak.labelPoint.y > 400)        // Alaska is inset bottom-left
+        #expect(me.labelPoint.x > 850)        // Maine is far right
+        #expect(tx.labelPoint.y > 350 && tx.labelPoint.x > 350 && tx.labelPoint.x < 600)
+    }
+}
