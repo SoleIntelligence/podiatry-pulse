@@ -1,6 +1,8 @@
 import SwiftUI
 import PulseCore
 
+enum FeedLayout: String { case grid, compact }
+
 enum DateWindow: String, CaseIterable, Identifiable {
     case day = "24 hours", week = "7 days", month = "30 days", quarter = "90 days", all = "All time"
     var id: String { rawValue }
@@ -42,10 +44,106 @@ struct ArticleBrowser: View {
         return q
     }
 
+    @AppStorage("feedLayout") private var layout: FeedLayout = .grid
+    @State private var reading: Article?
+
     var body: some View {
+        Group {
+            switch layout {
+            case .grid: magazine
+            case .compact: compactSplit
+            }
+        }
+        .navigationTitle(title)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Picker("Layout", selection: $layout) {
+                    Label("Grid", systemImage: "square.grid.2x2").tag(FeedLayout.grid)
+                    Label("Compact", systemImage: "list.bullet.below.rectangle").tag(FeedLayout.compact)
+                }
+                .pickerStyle(.segmented)
+                .help("Switch between the magazine grid and a compact list")
+            }
+        }
+        .onAppear(perform: load)
+        .onChange(of: model.dataVersion) { load() }
+        .onChange(of: filterText) { load() }
+        .onChange(of: sort) { load() }
+        .onChange(of: unreadOnly) { load() }
+        .onChange(of: window) { load() }
+        .onChange(of: sourceFilter) { load() }
+        .onChange(of: tagFilter) { load() }
+        .onChange(of: selectedID) {
+            if let a = selected, !a.isRead {
+                model.setRead(a)
+                if let i = articles.firstIndex(where: { $0.id == a.id }) { articles[i].isRead = true }
+            }
+        }
+    }
+
+    // MARK: Magazine grid
+
+    var magazine: some View {
+        ZStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    header
+                    if articles.isEmpty {
+                        EmptyStateView(symbol: "newspaper", title: "Nothing here yet",
+                                       message: filterText.isEmpty ? "Refresh sources or widen the date range." : "No matches for “\(filterText)”.")
+                            .frame(height: 320)
+                    } else {
+                        if let lead = articles.first {
+                            Button { open(lead) } label: { LeadStoryCard(article: lead, height: 400) }
+                                .buttonStyle(.plain)
+                                .contextMenu { rowMenu(lead) }
+                        }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 290, maximum: 420), spacing: 20, alignment: .top)],
+                                  alignment: .leading, spacing: 20) {
+                            ForEach(articles.dropFirst()) { a in
+                                Button { open(a) } label: { StoryCard(article: a) }
+                                    .buttonStyle(.plain)
+                                    .contextMenu { rowMenu(a) }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 28).padding(.vertical, 22)
+                .frame(maxWidth: 1480)
+                .frame(maxWidth: .infinity)
+            }
+            .background(Palette.paper)
+
+            if let a = reading {
+                Color.black.opacity(0.28).ignoresSafeArea()
+                    .onTapGesture { close() }
+                    .transition(.opacity)
+                ReaderPanel(article: a, onChange: { load(); reading = articles.first { $0.id == a.id } ?? a }, onClose: close)
+                    .frame(maxWidth: 900)
+                    .padding(.vertical, 18)
+                    .transition(.scale(scale: 0.94).combined(with: .opacity))
+                    .zIndex(1)
+            }
+        }
+    }
+
+    func open(_ a: Article) {
+        model.setRead(a)
+        if let i = articles.firstIndex(where: { $0.id == a.id }) { articles[i].isRead = true }
+        var opened = a; opened.isRead = true
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { reading = opened }
+    }
+
+    func close() {
+        withAnimation(.easeOut(duration: 0.2)) { reading = nil }
+    }
+
+    // MARK: Compact list + reader
+
+    var compactSplit: some View {
         HSplitView {
             VStack(spacing: 0) {
-                header
+                header.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
                 Divider()
                 if articles.isEmpty {
                     EmptyStateView(symbol: "tray", title: "Nothing here yet",
@@ -63,31 +161,16 @@ struct ArticleBrowser: View {
                     .onKeyPress("o") { if let a = selected { openExternal(a.url) }; return .handled }
                 }
             }
-            .frame(minWidth: 380, idealWidth: 460, maxWidth: 640)
+            .frame(minWidth: 400, idealWidth: 480, maxWidth: 660)
 
             Group {
                 if let a = selected {
                     ArticleDetailView(article: a, onChange: load)
                 } else {
-                    EmptyStateView(symbol: "doc.text", title: "Select an item", message: "Use ↑ ↓ to move, S to save, U to toggle read, O to open the original.")
+                    EmptyStateView(symbol: "doc.text.image", title: "Select a story", message: "Use ↑ ↓ to move, S to save, U to toggle read, O to open the original.")
                 }
             }
-            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .navigationTitle(title)
-        .onAppear(perform: load)
-        .onChange(of: model.dataVersion) { load() }
-        .onChange(of: filterText) { load() }
-        .onChange(of: sort) { load() }
-        .onChange(of: unreadOnly) { load() }
-        .onChange(of: window) { load() }
-        .onChange(of: sourceFilter) { load() }
-        .onChange(of: tagFilter) { load() }
-        .onChange(of: selectedID) {
-            if let a = selected, !a.isRead {
-                model.setRead(a)
-                if let i = articles.firstIndex(where: { $0.id == a.id }) { articles[i].isRead = true }
-            }
+            .frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -98,8 +181,8 @@ struct ArticleBrowser: View {
     var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(title).font(.system(size: 17, weight: .semibold))
-                Text("\(articles.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text(title).font(.system(size: layout == .grid ? 28 : 17, weight: .bold, design: layout == .grid ? .serif : .default))
+                Text("\(articles.count) stories").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
                 Button("Mark All Read") { model.markAllRead(articles); load() }
                     .controlSize(.small).disabled(articles.allSatisfy(\.isRead))
@@ -141,7 +224,6 @@ struct ArticleBrowser: View {
                 }
             }
         }
-        .padding(12)
     }
 
     @ViewBuilder func rowMenu(_ a: Article) -> some View {
@@ -152,47 +234,5 @@ struct ArticleBrowser: View {
         if model.aiClient.isAvailable {
             Button("Analyze with AI") { Task { await model.analyze(a); load() } }
         }
-    }
-}
-
-struct ArticleRow: View {
-    let article: Article
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Circle()
-                .fill(article.isRead ? Color.clear : Color.accentColor)
-                .frame(width: 7, height: 7)
-                .padding(.top, 6)
-                .accessibilityLabel(article.isRead ? "Read" : "Unread")
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    CategoryLabel(category: article.category)
-                    if article.isBreaking { Text("NEW").font(.caption2.weight(.bold)).foregroundStyle(.red) }
-                    if article.tags.contains("Names mentioned") {
-                        Image(systemName: "person.crop.circle.badge.exclamationmark").font(.caption).foregroundStyle(.orange).help("Names individuals")
-                    }
-                    if article.ai != nil { Image(systemName: "sparkles").font(.caption2).foregroundStyle(.purple).help("AI analysed") }
-                    Spacer()
-                    RelevanceMeter(score: article.relevance)
-                }
-                Text(article.title)
-                    .font(.system(size: 13, weight: article.isRead ? .regular : .semibold))
-                    .lineLimit(2)
-                    .foregroundStyle(article.isRead ? .secondary : .primary)
-                Text(article.displaySummary.collapsedWhitespace)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                HStack(spacing: 6) {
-                    Text(article.extra["publisher"] ?? article.sourceName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    DateLine(article: article)
-                    if article.duplicateCount > 0 {
-                        Text("+\(article.duplicateCount) more").font(.caption2).foregroundStyle(.tertiary).help("Also covered by other sources")
-                    }
-                    Spacer()
-                    if article.isSaved { Image(systemName: "bookmark.fill").font(.caption).foregroundStyle(Color.accentColor) }
-                }
-            }
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
     }
 }
