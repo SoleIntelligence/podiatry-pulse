@@ -50,6 +50,45 @@ struct DatabaseTests {
         #expect(b.isSaved && b.isRead)
         #expect(store.counts().saved == 1)
     }
+
+    /// Mark All Read must clear stories past the list limit, and respect the date range.
+    @Test func markAllReadIgnoresListLimitButHonorsFilters() throws {
+        let store = try tempStore()
+        store.seedSourcesIfNeeded(DefaultSources.all)
+        for i in 0..<12 {
+            try store.db.run("""
+                INSERT INTO articles(source_id, url, url_hash, title, title_key, published_at, discovered_at, category, kind, extra)
+                VALUES(?,?,?,?,?,?,?,?,?,?)
+                """, [store.sources()[0].id, "https://x.org/\(i)", "https://x.org/\(i)", "Story \(i)", "story \(i)",
+                      Date().daysAgo(i < 8 ? 2 : 60), Date(), "research", "research", "{\"pmid\":\"\(i)\"}"])
+        }
+        var q = ArticleQuery()
+        q.limit = 3
+        #expect(store.articles(q).count == 3 && store.articleCount(q) == 12)
+        #expect(store.unreadResearchPMIDs().count == 12)
+        store.setResearchRead(pmid: "11")
+        #expect(!store.unreadResearchPMIDs().contains("11") && store.counts().unreadTotal == 11)
+        q.since = Date().daysAgo(30)
+        store.markAllRead(matching: q)
+        #expect(store.counts().unreadTotal == 3)   // only the older ones are left
+        q.since = nil
+        store.markAllRead(matching: q)
+        #expect(store.counts().unreadTotal == 0)
+    }
+
+    @Test func markAllChangesReadClearsBadge() throws {
+        let store = try tempStore()
+        store.seedPagesIfNeeded(DefaultSources.pages)
+        let pages = store.monitoredPages()
+        for p in pages.prefix(2) {
+            _ = store.insertChange(pageID: p.id, pageName: p.name, old: 0, new: 0, added: 1, removed: 0, significance: 1, summary: "s", diffText: "d")
+        }
+        #expect(store.counts().unreadChanges == 2)
+        store.markAllChangesRead(pageID: pages[0].id)
+        #expect(store.counts().unreadChanges == 1)
+        store.markAllChangesRead()
+        #expect(store.counts().unreadChanges == 0)
+    }
 }
 
 @Suite("Parsing")

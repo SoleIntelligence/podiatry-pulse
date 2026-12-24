@@ -25,6 +25,10 @@ struct ArticleBrowser: View {
     var showCategoryFilter = false
 
     @State private var articles: [Article] = []
+    @State private var total = 0            // stories matching the filters, including any not loaded yet
+    @State private var unread = 0           // unread among those
+    @State private var olderUnread = 0      // unread stories hidden only by the date range
+    @State private var limit = 300
     @State private var selectedID: Int64?
     @State private var filterText = ""
     @State private var sort: ArticleQuery.Sort = .relevance
@@ -41,6 +45,7 @@ struct ArticleBrowser: View {
         q.since = baseQuery.savedOnly ? nil : window.since
         if let s = sourceFilter { q.sourceIDs = [s] }
         if let t = tagFilter { q.tag = t }
+        q.limit = limit
         return q
     }
 
@@ -77,6 +82,7 @@ struct ArticleBrowser: View {
             if let a = selected, !a.isRead {
                 model.setRead(a)
                 if let i = articles.firstIndex(where: { $0.id == a.id }) { articles[i].isRead = true }
+                refreshUnread()
             }
         }
     }
@@ -106,6 +112,7 @@ struct ArticleBrowser: View {
                                     .contextMenu { rowMenu(a) }
                             }
                         }
+                        showMore.frame(maxWidth: .infinity)
                     }
                 }
                 .padding(.horizontal, 28).padding(.vertical, 22)
@@ -130,6 +137,7 @@ struct ArticleBrowser: View {
     func open(_ a: Article) {
         model.setRead(a)
         if let i = articles.firstIndex(where: { $0.id == a.id }) { articles[i].isRead = true }
+        refreshUnread()
         var opened = a; opened.isRead = true
         withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { reading = opened }
     }
@@ -154,6 +162,7 @@ struct ArticleBrowser: View {
                             ArticleRow(article: a).tag(a.id)
                                 .contextMenu { rowMenu(a) }
                         }
+                        showMore
                     }
                     .listStyle(.inset)
                     .onKeyPress("s") { if let a = selected { model.toggleSaved(a); load() }; return .handled }
@@ -176,16 +185,50 @@ struct ArticleBrowser: View {
 
     var selected: Article? { articles.first { $0.id == selectedID } }
 
-    func load() { articles = model.store.articles(query) }
+    func load() {
+        let q = query
+        articles = model.store.articles(q)
+        total = articles.count < q.limit ? articles.count : model.store.articleCount(q)
+        refreshUnread()
+    }
+
+    func refreshUnread() {
+        var q = query
+        q.unreadOnly = true
+        unread = model.store.articleCount(q)
+        q.since = nil
+        olderUnread = model.store.articleCount(q) - unread
+    }
+
+    @ViewBuilder var showMore: some View {
+        if articles.count < total {
+            Button("Show More (\((total - articles.count).formatted()) left)") { limit += 300; load() }
+        }
+    }
+
+    func markAllRead(includingOlder: Bool) {
+        var q = query
+        if includingOlder { q.since = nil }
+        model.markAllRead(matching: q)
+        load()
+    }
 
     var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(title).font(.system(size: layout == .grid ? 28 : 17, weight: .bold, design: layout == .grid ? .serif : .default))
-                Text("\(articles.count) stories").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(total.formatted()) stories · \(unread.formatted()) unread").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
-                Button("Mark All Read") { model.markAllRead(articles); load() }
-                    .controlSize(.small).disabled(articles.allSatisfy(\.isRead))
+                Button("Mark All Read") { markAllRead(includingOlder: false) }
+                    .controlSize(.small).disabled(unread == 0)
+            }
+            if olderUnread > 0 {
+                HStack(spacing: 6) {
+                    Text("\(olderUnread.formatted()) more unread from before the last \(window.rawValue)").foregroundStyle(.secondary)
+                    Button("Show") { window = .all }
+                    Button("Mark Everything Read") { markAllRead(includingOlder: true) }
+                }
+                .font(.caption).controlSize(.small)
             }
             HStack(spacing: 8) {
                 TextField("Filter", text: $filterText).textFieldStyle(.roundedBorder).frame(minWidth: 120)

@@ -82,6 +82,11 @@ struct PageChangesView: View {
             VStack(spacing: 0) {
                 HStack {
                     TextField("Search change history", text: $search).textFieldStyle(.roundedBorder)
+                    Button("Mark All Read") {
+                        model.store.markAllChangesRead(pageID: pageFilter, search: search)
+                        model.refreshUnread(); loadChanges()
+                    }
+                    .controlSize(.small).disabled(changes.allSatisfy(\.isRead))
                 }
                 .padding(10)
                 Divider()
@@ -118,7 +123,7 @@ struct PageChangesView: View {
         .onChange(of: search) { loadChanges() }
         .onChange(of: model.dataVersion) { load() }
         .onChange(of: selectedChange) {
-            if let id = selectedChange { model.store.setChangeRead(id); model.counts = model.store.counts() }
+            if let id = selectedChange { model.store.setChangeRead(id); model.refreshUnread(); loadChanges() }
         }
         .sheet(item: $editing) { p in PageEditor(page: p) { load() } }
     }
@@ -128,9 +133,10 @@ struct PageChangesView: View {
         loadChanges()
     }
 
+    var pageFilter: Int64? { selectedPage == -1 ? nil : selectedPage }
+
     func loadChanges() {
-        let pid = (selectedPage ?? -1) == -1 ? nil : selectedPage
-        changes = model.store.pageChanges(pageID: pid, search: search)
+        changes = model.store.pageChanges(pageID: pageFilter, search: search)
     }
 }
 

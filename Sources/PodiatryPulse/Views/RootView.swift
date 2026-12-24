@@ -30,11 +30,11 @@ struct RootView: View {
         case .all: ArticleBrowser(title: "All Intelligence", baseQuery: ArticleQuery())
         case .category(let c):
             if c == .organization { OrganizationsView() }
-            else { ArticleBrowser(title: c.title, baseQuery: { var q = ArticleQuery(); q.categories = [c]; return q }()) }
+            else { ArticleBrowser(title: c.title, baseQuery: { var q = ArticleQuery(); q.categories = [c]; return q }()).id(c) }  // fresh list per section
         case .research: ResearchView()
         case .pageChanges: PageChangesView()
         case .watchlists: WatchlistsView(selectedID: nil)
-        case .watchlist(let id): WatchlistsView(selectedID: id)
+        case .watchlist(let id): WatchlistsView(selectedID: id).id(id)
         case .saved: ArticleBrowser(title: "Saved Articles", baseQuery: { var q = ArticleQuery(); q.savedOnly = true; q.sort = .discovered; return q }())
         case .digest: DigestView()
         case .sources: SourcesView()

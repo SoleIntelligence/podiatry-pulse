@@ -217,7 +217,8 @@ public final class Store: @unchecked Sendable {
         FROM articles a JOIN sources s ON s.id = a.source_id
         """
 
-    public func articles(_ q: ArticleQuery) -> [Article] {
+    /// WHERE clause and parameters for a query, shared by listing, counting and marking read so they always agree.
+    private static func filter(_ q: ArticleQuery) -> (sql: String, params: [Any?]) {
         var whereClauses: [String] = []
         var params: [Any?] = []
         if !q.categories.isEmpty {
@@ -253,7 +254,11 @@ public final class Store: @unchecked Sendable {
             whereClauses.append("a.id IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH ?)")
             params.append(Search.ftsQuery(text))
         }
-        let whereSQL = whereClauses.isEmpty ? "" : "WHERE " + whereClauses.joined(separator: " AND ")
+        return (whereClauses.isEmpty ? "" : "WHERE " + whereClauses.joined(separator: " AND "), params)
+    }
+
+    public func articles(_ q: ArticleQuery) -> [Article] {
+        var (whereSQL, params) = Self.filter(q)
         let order: String
         switch q.sort {
         case .relevance: order = "a.relevance DESC, COALESCE(a.published_at, a.discovered_at) DESC"
@@ -268,6 +273,18 @@ public final class Store: @unchecked Sendable {
             Log.error("Article query failed: \(error)", source: "db")
             return []
         }
+    }
+
+    /// How many stories match, ignoring `limit`.
+    public func articleCount(_ q: ArticleQuery) -> Int {
+        let (whereSQL, params) = Self.filter(q)
+        return (try? db.scalarInt("SELECT COUNT(*) FROM articles a \(whereSQL)", params)) ?? 0
+    }
+
+    /// Marks every matching story read, ignoring `limit`, so long lists clear completely.
+    public func markAllRead(matching q: ArticleQuery) {
+        let (whereSQL, params) = Self.filter(q)
+        _ = try? db.run("UPDATE articles SET is_read = 1 WHERE is_read = 0 AND id IN (SELECT a.id FROM articles a \(whereSQL))", params)
     }
 
     public func article(id: Int64) -> Article? {
@@ -324,13 +341,6 @@ public final class Store: @unchecked Sendable {
 
     public func setRead(_ id: Int64, _ read: Bool) {
         _ = try? db.run("UPDATE articles SET is_read = ? WHERE id = ?", [read, id])
-    }
-
-    public func markAllRead(ids: [Int64]) {
-        guard !ids.isEmpty else { return }
-        _ = try? db.transaction {
-            for id in ids { try db.run("UPDATE articles SET is_read = 1 WHERE id = ?", [id]) }
-        }
     }
 
     public func setSaved(_ id: Int64, _ saved: Bool) {
@@ -604,7 +614,29 @@ public final class Store: @unchecked Sendable {
         _ = try? db.run("UPDATE page_changes SET is_read = 1 WHERE id = ?", [id])
     }
 
+    /// Marks every matching change read. With no filters this clears the whole Page Changes badge.
+    public func markAllChangesRead(pageID: Int64? = nil, search: String? = nil) {
+        let ids = pageChanges(pageID: pageID, search: search, limit: Int.max).filter { !$0.isRead }.map(\.id)
+        _ = try? db.transaction {
+            for id in ids { try db.run("UPDATE page_changes SET is_read = 1 WHERE id = ?", [id]) }
+        }
+    }
+
     // MARK: - Research
+
+    /// PMIDs of unread research stories: the ones behind the Research badge.
+    public func unreadResearchPMIDs() -> Set<String> {
+        var q = ArticleQuery()
+        q.categories = [.research]
+        q.unreadOnly = true
+        q.limit = Int.max
+        return Set(articles(q).compactMap { $0.extra["pmid"] })
+    }
+
+    /// Marks the feed stories for one PubMed record read.
+    public func setResearchRead(pmid: String) {
+        _ = try? db.run("UPDATE articles SET is_read = 1 WHERE is_read = 0 AND json_extract(extra, '$.pmid') = ?", [pmid])
+    }
 
     public func upsertResearch(_ a: ResearchArticle) {
         _ = try? db.transaction {

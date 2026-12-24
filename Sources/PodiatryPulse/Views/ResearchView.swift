@@ -13,6 +13,7 @@ struct ResearchView: View {
     @State private var toYearText = ""
     @State private var results: [ResearchArticle] = []
     @State private var selectedPMID: String?
+    @State private var unreadPMIDs: Set<String> = []
     @State private var searching = false
     @State private var status = ""
     @State private var lookup = ""
@@ -45,7 +46,13 @@ struct ResearchView: View {
             .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Research")
-        .onAppear { reloadLibrary(); if results.isEmpty { loadFeed() } }
+        .onAppear { refreshUnread(); reloadLibrary(); if results.isEmpty { loadFeed() } }
+        .onChange(of: model.dataVersion) { refreshUnread(); if mode == .feed { loadFeed() } }
+        .onChange(of: selectedPMID) {
+            guard let pmid = selectedPMID, unreadPMIDs.contains(pmid) else { return }
+            model.store.setResearchRead(pmid: pmid)
+            model.refreshUnread(); refreshUnread()
+        }
         .sheet(isPresented: $showNewCollection) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("New collection").font(.headline)
@@ -65,7 +72,7 @@ struct ResearchView: View {
     var libraryColumn: some View {
         List {
             Section("Explore") {
-                libRow("New in your feeds", "sparkle", active: mode == .feed) { loadFeed() }
+                libRow("New in your feeds", "sparkle", active: mode == .feed, badge: unreadPMIDs.count) { loadFeed() }
                 libRow("PubMed search", "magnifyingglass", active: mode == .search) { mode = .search }
             }
             Section("Saved searches") {
@@ -166,6 +173,12 @@ struct ResearchView: View {
             HStack {
                 Text(status).font(.caption).foregroundStyle(.secondary)
                 Spacer()
+                Button("Mark All Read") {
+                    var q = ArticleQuery(); q.categories = [.research]
+                    model.markAllRead(matching: q); refreshUnread()
+                }
+                .controlSize(.small).disabled(model.counts.unreadByCategory[.research, default: 0] == 0)
+                .help("Clear every unread research story, including older ones")
                 Picker("", selection: $studyFilter) {
                     Text("All designs").tag(StudyType?.none)
                     ForEach(StudyType.allCases) { Text($0.title).tag(StudyType?.some($0)) }
@@ -183,6 +196,9 @@ struct ResearchView: View {
                             .help("Evidence tier: \(StudyBadge.tier(a.studyType))")
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
+                                if unreadPMIDs.contains(a.pmid) {
+                                    Circle().fill(Color.accentColor).frame(width: 6, height: 6).accessibilityLabel("Unread")
+                                }
                                 StudyBadge(type: a.studyType)
                                 Text(a.journal).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 Spacer()
@@ -214,10 +230,15 @@ struct ResearchView: View {
         q.since = Date().daysAgo(30)
         q.limit = 200
         q.sort = .published
-        let pmids = model.store.articles(q).compactMap { $0.extra["pmid"] }
-        results = model.store.research(pmids: pmids)
-        status = "\(results.count) recent article(s) from your PubMed sources"
+        let recent = model.store.articles(q).compactMap { $0.extra["pmid"] }
+        // Older unread items stay listed, so everything the sidebar badge counts can be opened here.
+        // The open article also stays put when the feed reloads.
+        let older = unreadPMIDs.union([selectedPMID].compactMap { $0 }).subtracting(recent).sorted(by: >)
+        results = model.store.research(pmids: recent + older)
+        status = "\(results.count) recent or unread article(s) from your PubMed sources"
     }
+
+    func refreshUnread() { unreadPMIDs = model.store.unreadResearchPMIDs() }
 
     func search() {
         let term = PubMedClient.buildQuery(query, filters: currentFilters)

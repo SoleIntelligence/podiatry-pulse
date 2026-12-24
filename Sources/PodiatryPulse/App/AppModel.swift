@@ -221,9 +221,15 @@ final class AppModel: ObservableObject {
     func setRead(_ a: Article, _ read: Bool = true) {
         guard a.isRead != read else { return }
         store.setRead(a.id, read)
-        counts = store.counts()
+        refreshUnread()
     }
-    func markAllRead(_ articles: [Article]) { store.markAllRead(ids: articles.filter { !$0.isRead }.map(\.id)); reload() }
+    func markAllRead(matching q: ArticleQuery) { store.markAllRead(matching: q); reload() }
+
+    /// Updates the sidebar badges without making the open list reload.
+    func refreshUnread() {
+        counts = store.counts()
+        watchlists = store.watchlists()
+    }
 
     func analyze(_ a: Article) async {
         let engine = self.engine
